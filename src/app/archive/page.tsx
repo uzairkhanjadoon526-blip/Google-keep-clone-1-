@@ -1,11 +1,5 @@
-import { Archive } from 'lucide-react';
-import { EmptyState } from '@/components/layout/EmptyState';
+import { ArchiveWorkspace } from '@/features/notes/ArchiveWorkspace';
 
 export default function ArchivePage() {
-  return (
-    <EmptyState
-      icon={Archive}
-      message="Your archived notes appear here"
-    />
-  );
+  return <ArchiveWorkspace />;
 }

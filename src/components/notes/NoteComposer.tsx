@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { CheckSquare, FileText, Palette } from 'lucide-react';
+import { CheckSquare, FileText, Palette, Pin, PinOff } from 'lucide-react';
 import { ChecklistEditor } from '@/components/checklists/ChecklistEditor';
 import type { EditableChecklistItem } from '@/components/checklists/ChecklistRow';
 import { AppearancePicker } from '@/components/notes/AppearancePicker';
@@ -34,6 +34,7 @@ export function NoteComposer({
   const [items, setItems] = useState<EditableChecklistItem[]>([]);
   const [color, setColor] = useState<NoteColorKey>('default');
   const [background, setBackground] = useState<string | null>(null);
+  const [isPinned, setIsPinned] = useState(false);
   const [isAppearanceOpen, setIsAppearanceOpen] = useState(false);
   const [paletteAnchor, setPaletteAnchor] = useState<HTMLButtonElement | null>(null);
   const [isSaving, setIsSaving] = useState(false);
@@ -49,11 +50,12 @@ export function NoteComposer({
     items: [] as EditableChecklistItem[],
     color: 'default' as NoteColorKey,
     background: null as string | null,
+    isPinned: false,
   });
 
   useEffect(() => {
-    draftRef.current = { mode, title, content, items, color, background };
-  }, [mode, title, content, items, color, background]);
+    draftRef.current = { mode, title, content, items, color, background, isPinned };
+  }, [mode, title, content, items, color, background, isPinned]);
 
   const commitAndCollapse = useCallback(async () => {
     const snapshot = draftRef.current;
@@ -67,6 +69,7 @@ export function NoteComposer({
     setItems([]);
     setColor('default');
     setBackground(null);
+    setIsPinned(false);
 
     if (isSaving) return;
 
@@ -80,6 +83,7 @@ export function NoteComposer({
           title: trimmedTitle,
           color: snapshot.color,
           background: snapshot.background,
+          is_pinned: snapshot.isPinned,
           items: nonEmptyItems.map((item) => ({
             text: item.text,
             is_checked: item.is_checked,
@@ -102,6 +106,7 @@ export function NoteComposer({
         content: rawContent.trimEnd(),
         color: snapshot.color,
         background: snapshot.background,
+        is_pinned: snapshot.isPinned,
       });
     } finally {
       setIsSaving(false);
@@ -267,15 +272,26 @@ export function NoteComposer({
           <NoteBackgroundLayer background={background} />
 
           <div className="relative z-10">
-            <input
-              ref={titleInputRef}
-              type="text"
-              value={title}
-              onChange={(e) => setTitle(e.target.value)}
-              placeholder="Title"
-              aria-label="Note title"
-              className="mb-2.5 w-full bg-transparent text-base font-medium text-keep-text placeholder:text-keep-text-secondary focus:outline-none"
-            />
+            <div className="mb-2.5 flex items-start gap-2">
+              <input
+                ref={titleInputRef}
+                type="text"
+                value={title}
+                onChange={(e) => setTitle(e.target.value)}
+                placeholder="Title"
+                aria-label="Note title"
+                className="min-w-0 flex-1 bg-transparent pt-1 text-base font-medium text-keep-text placeholder:text-keep-text-secondary focus:outline-none"
+              />
+
+              <IconButton
+                label={isPinned ? 'Unpin note' : 'Pin note'}
+                size="sm"
+                active={isPinned}
+                onClick={() => setIsPinned((prev) => !prev)}
+              >
+                {isPinned ? <PinOff className="h-4 w-4" /> : <Pin className="h-4 w-4" />}
+              </IconButton>
+            </div>
 
             {mode === 'checklist' ? (
               <ChecklistEditor

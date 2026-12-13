@@ -8,11 +8,11 @@ import { EmptyState } from '@/components/layout/EmptyState';
 import { NoteComposer } from '@/components/notes/NoteComposer';
 import { NoteGrid } from '@/components/notes/NoteGrid';
 import { NoteModal } from '@/components/notes/NoteModal';
-import { listChecklistItemsByNoteIds } from '@/lib/db/repositories/checklistRepository';
+import { useChecklistMap } from '@/features/notes/useChecklistMap';
 import { listActiveNotes } from '@/lib/db/repositories/noteRepository';
 
 /**
- * Primary Keep Notes workspace subscribing reactively to IndexedDB active notes and checklist items.
+ * Primary Keep Notes workspace splitting active notes into Pinned and Others sections.
  */
 export function NotesWorkspace() {
   const router = useRouter();
@@ -26,19 +26,15 @@ export function NotesWorkspace() {
     return listActiveNotes();
   }, []);
 
-  const checklistIdsKey = useMemo(
-    () =>
-      (notes ?? [])
-        .filter((n) => n.type === 'checklist')
-        .map((n) => n.id)
-        .join(','),
-    [notes]
-  );
+  const checklistItemsByNoteId = useChecklistMap(notes);
 
-  const checklistItemsByNoteId = useLiveQuery(async () => {
-    if (typeof window === 'undefined' || !checklistIdsKey) return {};
-    return listChecklistItemsByNoteIds(checklistIdsKey.split(','));
-  }, [checklistIdsKey]);
+  const { pinnedNotes, otherNotes } = useMemo(() => {
+    const all = notes ?? [];
+    return {
+      pinnedNotes: all.filter((n) => n.is_pinned),
+      otherNotes: all.filter((n) => !n.is_pinned),
+    };
+  }, [notes]);
 
   const handleExpandHandled = useCallback(() => {
     router.replace('/', { scroll: false });
@@ -56,10 +52,33 @@ export function NotesWorkspace() {
       ) : notes.length === 0 ? (
         <EmptyState icon={Lightbulb} message="Notes you add appear here" />
       ) : (
-        <NoteGrid
-          notes={notes}
-          checklistItemsByNoteId={checklistItemsByNoteId ?? {}}
-        />
+        <div className="space-y-8">
+          {pinnedNotes.length > 0 ? (
+            <section aria-label="Pinned notes">
+              <h2 className="mb-3 px-2 text-[11px] font-medium uppercase tracking-[0.08em] text-keep-text-secondary">
+                Pinned
+              </h2>
+              <NoteGrid
+                notes={pinnedNotes}
+                checklistItemsByNoteId={checklistItemsByNoteId}
+              />
+            </section>
+          ) : null}
+
+          {otherNotes.length > 0 ? (
+            <section aria-label="Other notes">
+              {pinnedNotes.length > 0 ? (
+                <h2 className="mb-3 px-2 text-[11px] font-medium uppercase tracking-[0.08em] text-keep-text-secondary">
+                  Others
+                </h2>
+              ) : null}
+              <NoteGrid
+                notes={otherNotes}
+                checklistItemsByNoteId={checklistItemsByNoteId}
+              />
+            </section>
+          ) : null}
+        </div>
       )}
 
       <NoteModal />

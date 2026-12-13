@@ -14,6 +14,7 @@ import {
   X,
 } from 'lucide-react';
 import { IconButton } from '@/components/ui/IconButton';
+import { SelectionBar } from '@/components/layout/SelectionBar';
 import { useUIStore } from '@/stores/uiStore';
 import { cn } from '@/lib/utils/cn';
 
@@ -50,6 +51,11 @@ export function TopBar() {
   const setMobileDrawerOpen = useUIStore((s) => s.setMobileDrawerOpen);
   const searchQuery = useUIStore((s) => s.searchQuery);
   const setSearchQuery = useUIStore((s) => s.setSearchQuery);
+  const hasSelection = useUIStore((s) => s.selectedNoteIds.length > 0);
+
+  if (hasSelection) {
+    return <SelectionBar />;
+  }
 
   const headerTitle = getHeaderTitle(pathname);
   const isHome = pathname === '/';

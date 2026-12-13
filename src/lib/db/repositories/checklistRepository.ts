@@ -63,6 +63,7 @@ export async function createChecklistNote(input: {
   title?: string;
   color?: NoteColorKey;
   background?: string | null;
+  is_pinned?: boolean;
   items: ChecklistDraftItem[];
 }): Promise<Note> {
   const timestamp = nowIso();
@@ -75,7 +76,7 @@ export async function createChecklistNote(input: {
     content: '',
     color: input.color ?? 'default',
     background: input.background ?? null,
-    is_pinned: false,
+    is_pinned: Boolean(input.is_pinned),
     is_archived: false,
     is_trashed: false,
     trashed_at: null,

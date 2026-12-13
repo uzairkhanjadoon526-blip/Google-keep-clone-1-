@@ -19,6 +19,7 @@ interface UIState {
   isMobileDrawerOpen: boolean;
   searchQuery: string;
   activeNoteId: string | null;
+  selectedNoteIds: string[];
   toast: ToastItem | null;
   setTheme: (theme: ThemePreference) => void;
   cycleTheme: () => void;
@@ -29,6 +30,9 @@ interface UIState {
   setSearchQuery: (query: string) => void;
   openNoteModal: (noteId: string) => void;
   closeNoteModal: () => void;
+  toggleNoteSelection: (noteId: string) => void;
+  selectNotes: (noteIds: string[]) => void;
+  clearSelection: () => void;
   showToast: (toast: Omit<ToastItem, 'id'>) => void;
   dismissToast: () => void;
 }
@@ -46,6 +50,7 @@ export const useUIStore = create<UIState>((set, get) => ({
   isMobileDrawerOpen: false,
   searchQuery: '',
   activeNoteId: null,
+  selectedNoteIds: [],
   toast: null,
 
   setTheme: (theme) => {
@@ -84,6 +89,20 @@ export const useUIStore = create<UIState>((set, get) => ({
   openNoteModal: (activeNoteId) => set({ activeNoteId }),
 
   closeNoteModal: () => set({ activeNoteId: null }),
+
+  toggleNoteSelection: (noteId) =>
+    set((state) => {
+      const exists = state.selectedNoteIds.includes(noteId);
+      return {
+        selectedNoteIds: exists
+          ? state.selectedNoteIds.filter((id) => id !== noteId)
+          : [...state.selectedNoteIds, noteId],
+      };
+    }),
+
+  selectNotes: (noteIds) => set({ selectedNoteIds: Array.from(new Set(noteIds)) }),
+
+  clearSelection: () => set({ selectedNoteIds: [] }),
 
   showToast: (toast) =>
     set({

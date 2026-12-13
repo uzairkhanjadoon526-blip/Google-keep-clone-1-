@@ -1,12 +1,32 @@
 'use client';
 
-import React, { useState } from 'react';
-import { CheckSquare, Copy, Palette, Square, Trash2 } from 'lucide-react';
+import React, { useRef, useState } from 'react';
+import {
+  Archive,
+  ArchiveRestore,
+  Check,
+  CheckSquare,
+  Copy,
+  Palette,
+  Pin,
+  PinOff,
+  RotateCcw,
+  Square,
+  Trash2,
+} from 'lucide-react';
 import { AppearancePicker } from '@/components/notes/AppearancePicker';
 import { LinkifiedText } from '@/components/notes/LinkifiedText';
 import { NoteBackgroundLayer } from '@/components/notes/NoteBackgroundLayer';
+import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
 import { IconButton } from '@/components/ui/IconButton';
-import { duplicateNoteWithToast, trashNoteWithUndo } from '@/features/notes/noteActions';
+import {
+  archiveNoteWithUndo,
+  deleteForeverWithToast,
+  duplicateNoteWithToast,
+  restoreTrashedNotesWithToast,
+  togglePinWithFeedback,
+  trashNoteWithUndo,
+} from '@/features/notes/noteActions';
 import { getNoteColorCssVar } from '@/lib/constants/colors';
 import { updateChecklistItem } from '@/lib/db/repositories/checklistRepository';
 import { updateNoteAppearance } from '@/lib/db/repositories/noteRepository';
@@ -15,6 +35,7 @@ import { cn } from '@/lib/utils/cn';
 import type { ChecklistItem, Note } from '@/types/domain';
 
 const MAX_CARD_CHECKLIST_ITEMS = 8;
+const LONG_PRESS_MS = 480;
 
 interface NoteCardProps {
   note: Note;
@@ -22,12 +43,22 @@ interface NoteCardProps {
 }
 
 /**
- * Google Keep note card supporting adaptive colors, background themes, checklists, copy, and delete.
+ * Google Keep note card with selection checkmark, pin toggle, archive/trash actions, colors, and checklists.
  */
 export function NoteCard({ note, checklistItems = [] }: NoteCardProps) {
   const openNoteModal = useUIStore((s) => s.openNoteModal);
+  const selectedNoteIds = useUIStore((s) => s.selectedNoteIds);
+  const toggleNoteSelection = useUIStore((s) => s.toggleNoteSelection);
+
   const [isAppearanceOpen, setIsAppearanceOpen] = useState(false);
   const [paletteAnchor, setPaletteAnchor] = useState<HTMLButtonElement | null>(null);
+  const [isConfirmDeleteOpen, setIsConfirmDeleteOpen] = useState(false);
+
+  const longPressTimerRef = useRef<number | null>(null);
+  const suppressClickRef = useRef(false);
+
+  const isSelected = selectedNoteIds.includes(note.id);
+  const isSelectionMode = selectedNoteIds.length > 0;
 
   const hasTitle = note.title.trim().length > 0;
   const hasContent = note.content.trim().length > 0;
@@ -40,22 +71,45 @@ export function NoteCard({ note, checklistItems = [] }: NoteCardProps) {
     uncheckedItems.length - MAX_CARD_CHECKLIST_ITEMS
   );
 
-  const handleCardKeyDown = (e: React.KeyboardEvent<HTMLElement>) => {
-    if (e.target !== e.currentTarget) return;
-    if (e.key === 'Enter' || e.key === ' ') {
-      e.preventDefault();
+  const clearLongPress = () => {
+    if (longPressTimerRef.current !== null) {
+      window.clearTimeout(longPressTimerRef.current);
+      longPressTimerRef.current = null;
+    }
+  };
+
+  const handlePointerDown = (e: React.PointerEvent<HTMLElement>) => {
+    if (e.pointerType !== 'touch') return;
+    suppressClickRef.current = false;
+    clearLongPress();
+    longPressTimerRef.current = window.setTimeout(() => {
+      suppressClickRef.current = true;
+      toggleNoteSelection(note.id);
+    }, LONG_PRESS_MS);
+  };
+
+  const handleCardClick = () => {
+    if (suppressClickRef.current) {
+      suppressClickRef.current = false;
+      return;
+    }
+    if (isSelectionMode) {
+      toggleNoteSelection(note.id);
+    } else {
       openNoteModal(note.id);
     }
   };
 
-  const handleDelete = async (e: React.MouseEvent<HTMLButtonElement>) => {
-    e.stopPropagation();
-    await trashNoteWithUndo(note.id);
-  };
-
-  const handleDuplicate = async (e: React.MouseEvent<HTMLButtonElement>) => {
-    e.stopPropagation();
-    await duplicateNoteWithToast(note.id);
+  const handleCardKeyDown = (e: React.KeyboardEvent<HTMLElement>) => {
+    if (e.target !== e.currentTarget) return;
+    if (e.key === 'Enter' || e.key === ' ') {
+      e.preventDefault();
+      if (isSelectionMode) {
+        toggleNoteSelection(note.id);
+      } else {
+        openNoteModal(note.id);
+      }
+    }
   };
 
   const handleToggleChecklistItem = async (
@@ -63,136 +117,272 @@ export function NoteCard({ note, checklistItems = [] }: NoteCardProps) {
     item: ChecklistItem
   ) => {
     e.stopPropagation();
+    if (note.is_trashed) return;
     await updateChecklistItem(item.id, { is_checked: !item.is_checked });
   };
 
   return (
-    <article
-      role="button"
-      tabIndex={0}
-      aria-label={hasTitle ? `Open note ${note.title}` : 'Open note'}
-      onClick={() => openNoteModal(note.id)}
-      onKeyDown={handleCardKeyDown}
-      style={{ backgroundColor: getNoteColorCssVar(note.color) }}
-      className={cn(
-        'group relative flex w-full cursor-pointer flex-col overflow-hidden rounded-lg border px-4 pb-2 pt-3 text-left transition-shadow',
-        note.color === 'default'
-          ? 'border-keep-border'
-          : 'border-transparent dark:border-white/10',
-        'hover:shadow-keep-card focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-keep-accent'
-      )}
-    >
-      <NoteBackgroundLayer background={note.background} />
-
-      <div className="relative z-10 flex flex-col">
-        {hasTitle ? (
-          <h3 className="mb-1.5 break-words text-base font-medium leading-snug text-keep-text">
-            {note.title}
-          </h3>
-        ) : null}
-
-        {note.type === 'checklist' ? (
-          <div className="flex flex-col gap-1">
-            {visibleUnchecked.map((item) => (
-              <div
-                key={item.id}
-                className={cn(
-                  'flex items-start gap-2 text-sm leading-snug text-keep-text',
-                  item.indent_level === 1 && 'pl-5'
-                )}
-              >
-                <button
-                  type="button"
-                  role="checkbox"
-                  aria-checked={false}
-                  aria-label={`Check ${item.text || 'item'}`}
-                  onClick={(e) => void handleToggleChecklistItem(e, item)}
-                  className="mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center rounded text-keep-text-secondary hover:text-keep-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-keep-accent"
-                >
-                  <Square className="h-4 w-4" />
-                </button>
-                <span className="min-w-0 flex-1 break-words">
-                  {item.text || (
-                    <span className="italic text-keep-text-muted">Empty item</span>
-                  )}
-                </span>
-              </div>
-            ))}
-
-            {hiddenUncheckedCount > 0 ? (
-              <p className="pl-6 text-xs text-keep-text-secondary">
-                ... +{hiddenUncheckedCount} more item{hiddenUncheckedCount === 1 ? '' : 's'}
-              </p>
-            ) : null}
-
-            {checkedItems.length > 0 ? (
-              <div className="mt-1 flex items-center gap-2 border-t border-keep-border/50 pt-1.5 text-xs text-keep-text-secondary">
-                <CheckSquare className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                <span>
-                  +{checkedItems.length} checked item{checkedItems.length === 1 ? '' : 's'}
-                </span>
-              </div>
-            ) : null}
-
-            {uncheckedItems.length === 0 && checkedItems.length === 0 && !hasTitle ? (
-              <p className="text-sm italic text-keep-text-muted">Empty list</p>
-            ) : null}
-          </div>
-        ) : hasContent ? (
-          <div
-            className={cn(
-              'line-clamp-[12] text-sm leading-relaxed text-keep-text',
-              !hasTitle && 'text-[15px]'
-            )}
-          >
-            <LinkifiedText text={note.content} />
-          </div>
-        ) : !hasTitle ? (
-          <p className="text-sm italic text-keep-text-muted">Empty note</p>
-        ) : null}
-
-        <div
+    <>
+      <article
+        role="button"
+        tabIndex={0}
+        aria-label={hasTitle ? `Open note ${note.title}` : 'Open note'}
+        onClick={handleCardClick}
+        onKeyDown={handleCardKeyDown}
+        onPointerDown={handlePointerDown}
+        onPointerUp={clearLongPress}
+        onPointerCancel={clearLongPress}
+        onPointerMove={clearLongPress}
+        style={{ backgroundColor: getNoteColorCssVar(note.color) }}
+        className={cn(
+          'group relative flex w-full cursor-pointer flex-col rounded-lg border px-4 pb-2 pt-3 text-left transition-shadow',
+          isSelected
+            ? 'border-keep-text ring-2 ring-keep-text'
+            : note.color === 'default'
+              ? 'border-keep-border'
+              : 'border-transparent dark:border-white/10',
+          'hover:shadow-keep-card focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-keep-accent'
+        )}
+      >
+        {/* Top-left Selection Checkmark */}
+        <button
+          type="button"
+          aria-label={isSelected ? 'Deselect note' : 'Select note'}
+          title={isSelected ? 'Deselect note' : 'Select note'}
+          onClick={(e) => {
+            e.stopPropagation();
+            toggleNoteSelection(note.id);
+          }}
           className={cn(
-            'mt-2 flex items-center justify-end gap-0.5 transition-opacity',
-            isAppearanceOpen
-              ? 'opacity-100'
-              : 'opacity-100 sm:opacity-0 sm:group-hover:opacity-100 sm:group-focus-within:opacity-100'
+            'absolute -left-2 -top-2 z-20 flex h-6 w-6 items-center justify-center rounded-full border shadow-sm transition-opacity',
+            'focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-keep-accent',
+            isSelected
+              ? 'border-keep-text bg-keep-text text-keep-bg opacity-100'
+              : cn(
+                  'border-keep-border bg-keep-elevated text-keep-text-secondary hover:text-keep-text',
+                  isSelectionMode
+                    ? 'opacity-100'
+                    : 'opacity-0 group-hover:opacity-100 group-focus-within:opacity-100'
+                )
           )}
         >
-          <IconButton
-            label="Background options"
-            size="sm"
-            active={isAppearanceOpen}
-            onClick={(e) => {
-              e.stopPropagation();
-              setPaletteAnchor(e.currentTarget);
-              setIsAppearanceOpen((prev) => !prev);
-            }}
+          <Check className="h-3.5 w-3.5 stroke-[2.75]" />
+        </button>
+
+        {/* Top-right Pin Button (hidden in Trash) */}
+        {!note.is_trashed && !isSelectionMode ? (
+          <div
+            className={cn(
+              'absolute right-1.5 top-1.5 z-20 transition-opacity',
+              note.is_pinned
+                ? 'opacity-100'
+                : 'opacity-100 sm:opacity-0 sm:group-hover:opacity-100 sm:group-focus-within:opacity-100'
+            )}
           >
-            <Palette className="h-4 w-4" />
-          </IconButton>
+            <IconButton
+              label={note.is_pinned ? 'Unpin note' : 'Pin note'}
+              size="sm"
+              active={note.is_pinned}
+              onClick={(e) => {
+                e.stopPropagation();
+                void togglePinWithFeedback(note);
+              }}
+            >
+              {note.is_pinned ? (
+                <PinOff className="h-4 w-4" />
+              ) : (
+                <Pin className="h-4 w-4" />
+              )}
+            </IconButton>
+          </div>
+        ) : null}
 
-          <IconButton label="Make a copy" size="sm" onClick={handleDuplicate}>
-            <Copy className="h-4 w-4" />
-          </IconButton>
+        <NoteBackgroundLayer background={note.background} />
 
-          <IconButton label="Delete note" size="sm" onClick={handleDelete}>
-            <Trash2 className="h-4 w-4" />
-          </IconButton>
+        <div className="relative z-10 flex flex-col">
+          {hasTitle ? (
+            <h3 className="mb-1.5 break-words pr-7 text-base font-medium leading-snug text-keep-text">
+              {note.title}
+            </h3>
+          ) : null}
+
+          {note.type === 'checklist' ? (
+            <div className={cn('flex flex-col gap-1', !hasTitle && 'pr-7')}>
+              {visibleUnchecked.map((item) => (
+                <div
+                  key={item.id}
+                  className={cn(
+                    'flex items-start gap-2 text-sm leading-snug text-keep-text',
+                    item.indent_level === 1 && 'pl-5'
+                  )}
+                >
+                  <button
+                    type="button"
+                    role="checkbox"
+                    aria-checked={false}
+                    aria-label={`Check ${item.text || 'item'}`}
+                    disabled={note.is_trashed}
+                    onClick={(e) => void handleToggleChecklistItem(e, item)}
+                    className="mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center rounded text-keep-text-secondary hover:text-keep-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-keep-accent disabled:pointer-events-none"
+                  >
+                    <Square className="h-4 w-4" />
+                  </button>
+                  <span className="min-w-0 flex-1 break-words">
+                    {item.text || (
+                      <span className="italic text-keep-text-muted">Empty item</span>
+                    )}
+                  </span>
+                </div>
+              ))}
+
+              {hiddenUncheckedCount > 0 ? (
+                <p className="pl-6 text-xs text-keep-text-secondary">
+                  ... +{hiddenUncheckedCount} more item{hiddenUncheckedCount === 1 ? '' : 's'}
+                </p>
+              ) : null}
+
+              {checkedItems.length > 0 ? (
+                <div className="mt-1 flex items-center gap-2 border-t border-keep-border/50 pt-1.5 text-xs text-keep-text-secondary">
+                  <CheckSquare className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                  <span>
+                    +{checkedItems.length} checked item{checkedItems.length === 1 ? '' : 's'}
+                  </span>
+                </div>
+              ) : null}
+
+              {uncheckedItems.length === 0 && checkedItems.length === 0 && !hasTitle ? (
+                <p className="text-sm italic text-keep-text-muted">Empty list</p>
+              ) : null}
+            </div>
+          ) : hasContent ? (
+            <div
+              className={cn(
+                'line-clamp-[12] text-sm leading-relaxed text-keep-text',
+                !hasTitle && 'pr-7 text-[15px]'
+              )}
+            >
+              <LinkifiedText text={note.content} />
+            </div>
+          ) : !hasTitle ? (
+            <p className="text-sm italic text-keep-text-muted">Empty note</p>
+          ) : null}
+
+          {/* Card Footer Actions */}
+          <div
+            className={cn(
+              'mt-2 flex items-center justify-end gap-0.5 transition-opacity',
+              isSelectionMode
+                ? 'pointer-events-none opacity-0'
+                : isAppearanceOpen
+                  ? 'opacity-100'
+                  : 'opacity-100 sm:opacity-0 sm:group-hover:opacity-100 sm:group-focus-within:opacity-100'
+            )}
+          >
+            {note.is_trashed ? (
+              <>
+                <IconButton
+                  label="Delete forever"
+                  size="sm"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    setIsConfirmDeleteOpen(true);
+                  }}
+                >
+                  <Trash2 className="h-4 w-4" />
+                </IconButton>
+
+                <IconButton
+                  label="Restore"
+                  size="sm"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    void restoreTrashedNotesWithToast([note.id]);
+                  }}
+                >
+                  <RotateCcw className="h-4 w-4" />
+                </IconButton>
+              </>
+            ) : (
+              <>
+                <IconButton
+                  label="Background options"
+                  size="sm"
+                  active={isAppearanceOpen}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    setPaletteAnchor(e.currentTarget);
+                    setIsAppearanceOpen((prev) => !prev);
+                  }}
+                >
+                  <Palette className="h-4 w-4" />
+                </IconButton>
+
+                <IconButton
+                  label={note.is_archived ? 'Unarchive' : 'Archive'}
+                  size="sm"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    void archiveNoteWithUndo(note.id, !note.is_archived);
+                  }}
+                >
+                  {note.is_archived ? (
+                    <ArchiveRestore className="h-4 w-4" />
+                  ) : (
+                    <Archive className="h-4 w-4" />
+                  )}
+                </IconButton>
+
+                <IconButton
+                  label="Make a copy"
+                  size="sm"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    void duplicateNoteWithToast(note.id);
+                  }}
+                >
+                  <Copy className="h-4 w-4" />
+                </IconButton>
+
+                <IconButton
+                  label="Delete note"
+                  size="sm"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    void trashNoteWithUndo(note.id);
+                  }}
+                >
+                  <Trash2 className="h-4 w-4" />
+                </IconButton>
+              </>
+            )}
+          </div>
         </div>
-      </div>
 
-      <AppearancePicker
-        isOpen={isAppearanceOpen}
-        anchorEl={paletteAnchor}
-        selectedColor={note.color}
-        selectedBackground={note.background}
-        onSelectColor={(color) => void updateNoteAppearance(note.id, { color })}
-        onSelectBackground={(background) =>
-          void updateNoteAppearance(note.id, { background })
-        }
-        onClose={() => setIsAppearanceOpen(false)}
+        <AppearancePicker
+          isOpen={isAppearanceOpen}
+          anchorEl={paletteAnchor}
+          selectedColor={note.color}
+          selectedBackground={note.background}
+          onSelectColor={(color) => void updateNoteAppearance(note.id, { color })}
+          onSelectBackground={(background) =>
+            void updateNoteAppearance(note.id, { background })
+          }
+          onClose={() => setIsAppearanceOpen(false)}
+        />
+      </article>
+
+      <ConfirmDialog
+        isOpen={isConfirmDeleteOpen}
+        title="Delete note forever?"
+        description="This note will be permanently deleted and cannot be recovered."
+        confirmLabel="Delete forever"
+        destructive
+        onCancel={() => setIsConfirmDeleteOpen(false)}
+        onConfirm={async () => {
+          setIsConfirmDeleteOpen(false);
+          await deleteForeverWithToast([note.id]);
+        }}
       />
-    </article>
+    </>
   );
 }

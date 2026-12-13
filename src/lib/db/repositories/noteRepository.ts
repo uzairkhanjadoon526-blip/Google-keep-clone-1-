@@ -4,6 +4,7 @@ import type { NoteColorKey } from '@/lib/constants/colors';
 import type { ChecklistItem, Note } from '@/types/domain';
 
 export const NOTE_SORT_STEP = 1024;
+const TRASH_RETENTION_DAYS = 7;
 
 export async function getTopNoteSortOrder(): Promise<number> {
   const first = await db.notes.orderBy('sort_order').first();
@@ -16,6 +17,7 @@ export interface CreateTextNoteInput {
   content?: string;
   color?: NoteColorKey;
   background?: string | null;
+  is_pinned?: boolean;
 }
 
 export interface UpdateTextNoteInput {
@@ -36,7 +38,7 @@ export async function createTextNote(input: CreateTextNoteInput): Promise<Note> 
     content: input.content ?? '',
     color: input.color ?? 'default',
     background: input.background ?? null,
-    is_pinned: false,
+    is_pinned: Boolean(input.is_pinned),
     is_archived: false,
     is_trashed: false,
     trashed_at: null,
@@ -65,7 +67,7 @@ export async function updateTextNote(
 
   await db.transaction('rw', db.notes, db.sync_outbox, async () => {
     const existing = await db.notes.get(id);
-    if (!existing || existing.deleted_at) return;
+    if (!existing || existing.deleted_at || existing.is_trashed) return;
 
     const nextTitle = patch.title !== undefined ? patch.title : existing.title;
     const nextContent = patch.content !== undefined ? patch.content : existing.content;
@@ -89,51 +91,305 @@ export async function updateTextNote(
 }
 
 /**
- * Moves a note to Trash and returns its prior state for undo support.
+ * Toggles a note's pinned state (pinning an archived note restores it to the main feed).
  */
-export async function moveNoteToTrash(id: string): Promise<Note | null> {
-  let previousState: Note | null = null;
+export async function togglePinNote(id: string): Promise<Note | null> {
+  let updated: Note | null = null;
 
   await db.transaction('rw', db.notes, db.sync_outbox, async () => {
     const existing = await db.notes.get(id);
     if (!existing || existing.deleted_at || existing.is_trashed) return;
 
-    previousState = { ...existing };
-    const timestamp = nowIso();
-    const trashed: Note = {
+    const nextPinned = !existing.is_pinned;
+    updated = {
       ...existing,
-      is_trashed: true,
-      is_pinned: false,
-      trashed_at: timestamp,
-      updated_at: timestamp,
-    };
-
-    await db.notes.put(trashed);
-    await enqueueOutbox('notes', id, 'upsert', { ...trashed });
-  });
-
-  return previousState;
-}
-
-/**
- * Restores a note from Trash back to its previous pinned/archived state.
- */
-export async function restoreNoteSnapshot(previous: Note): Promise<void> {
-  await db.transaction('rw', db.notes, db.sync_outbox, async () => {
-    const current = await db.notes.get(previous.id);
-    if (!current) return;
-
-    const restored: Note = {
-      ...current,
-      is_trashed: previous.is_trashed,
-      is_pinned: previous.is_pinned,
-      is_archived: previous.is_archived,
-      trashed_at: previous.trashed_at,
+      is_pinned: nextPinned,
+      is_archived: nextPinned ? false : existing.is_archived,
       updated_at: nowIso(),
     };
 
-    await db.notes.put(restored);
-    await enqueueOutbox('notes', previous.id, 'upsert', { ...restored });
+    await db.notes.put(updated);
+    await enqueueOutbox('notes', id, 'upsert', { ...updated });
+  });
+
+  return updated;
+}
+
+/**
+ * Archives or unarchives a note and returns its prior snapshot for Undo support.
+ */
+export async function setNoteArchived(
+  id: string,
+  archived: boolean
+): Promise<Note | null> {
+  let previous: Note | null = null;
+
+  await db.transaction('rw', db.notes, db.sync_outbox, async () => {
+    const existing = await db.notes.get(id);
+    if (!existing || existing.deleted_at || existing.is_trashed) return;
+    if (existing.is_archived === archived) return;
+
+    previous = { ...existing };
+    const next: Note = {
+      ...existing,
+      is_archived: archived,
+      is_pinned: archived ? false : existing.is_pinned,
+      updated_at: nowIso(),
+    };
+
+    await db.notes.put(next);
+    await enqueueOutbox('notes', id, 'upsert', { ...next });
+  });
+
+  return previous;
+}
+
+/**
+ * Moves a note to Trash and returns its prior state for undo support.
+ */
+export async function moveNoteToTrash(id: string): Promise<Note | null> {
+  const snapshots = await bulkMoveNotesToTrash([id]);
+  return snapshots[0] ?? null;
+}
+
+/**
+ * Moves multiple notes to Trash atomically and returns prior snapshots for Undo.
+ */
+export async function bulkMoveNotesToTrash(ids: string[]): Promise<Note[]> {
+  if (ids.length === 0) return [];
+  const snapshots: Note[] = [];
+
+  await db.transaction('rw', db.notes, db.sync_outbox, async () => {
+    const timestamp = nowIso();
+    for (const id of ids) {
+      const existing = await db.notes.get(id);
+      if (!existing || existing.deleted_at || existing.is_trashed) continue;
+
+      snapshots.push({ ...existing });
+      const trashed: Note = {
+        ...existing,
+        is_trashed: true,
+        is_pinned: false,
+        trashed_at: timestamp,
+        updated_at: timestamp,
+      };
+      await db.notes.put(trashed);
+      await enqueueOutbox('notes', id, 'upsert', { ...trashed });
+    }
+  });
+
+  return snapshots;
+}
+
+/**
+ * Restores a single note snapshot (used by Undo actions).
+ */
+export async function restoreNoteSnapshot(previous: Note): Promise<void> {
+  await restoreNoteSnapshots([previous]);
+}
+
+/**
+ * Restores multiple note snapshots atomically (used by bulk Undo actions).
+ */
+export async function restoreNoteSnapshots(snapshots: Note[]): Promise<void> {
+  if (snapshots.length === 0) return;
+
+  await db.transaction('rw', db.notes, db.sync_outbox, async () => {
+    const timestamp = nowIso();
+    for (const previous of snapshots) {
+      const current = await db.notes.get(previous.id);
+      if (!current) continue;
+
+      const restored: Note = {
+        ...current,
+        is_trashed: previous.is_trashed,
+        is_pinned: previous.is_pinned,
+        is_archived: previous.is_archived,
+        trashed_at: previous.trashed_at,
+        updated_at: timestamp,
+      };
+      await db.notes.put(restored);
+      await enqueueOutbox('notes', previous.id, 'upsert', { ...restored });
+    }
+  });
+}
+
+/**
+ * Restores trashed notes back to their active/archived workspace state.
+ */
+export async function restoreNotesFromTrash(ids: string[]): Promise<void> {
+  if (ids.length === 0) return;
+
+  await db.transaction('rw', db.notes, db.sync_outbox, async () => {
+    const timestamp = nowIso();
+    for (const id of ids) {
+      const current = await db.notes.get(id);
+      if (!current || current.deleted_at || !current.is_trashed) continue;
+
+      const restored: Note = {
+        ...current,
+        is_trashed: false,
+        trashed_at: null,
+        updated_at: timestamp,
+      };
+      await db.notes.put(restored);
+      await enqueueOutbox('notes', id, 'upsert', { ...restored });
+    }
+  });
+}
+
+/**
+ * Permanently tombstones notes and their child checklist items inside one transaction.
+ */
+export async function permanentlyDeleteNotes(ids: string[]): Promise<void> {
+  if (ids.length === 0) return;
+
+  await db.transaction('rw', db.notes, db.checklist_items, db.sync_outbox, async () => {
+    const timestamp = nowIso();
+    for (const id of ids) {
+      const existing = await db.notes.get(id);
+      if (!existing || existing.deleted_at) continue;
+
+      const deletedNote: Note = {
+        ...existing,
+        deleted_at: timestamp,
+        updated_at: timestamp,
+      };
+      await db.notes.put(deletedNote);
+      await enqueueOutbox('notes', id, 'delete', { ...deletedNote });
+
+      const items = await db.checklist_items.where('note_id').equals(id).toArray();
+      for (const item of items) {
+        if (item.deleted_at) continue;
+        const deletedItem: ChecklistItem = {
+          ...item,
+          deleted_at: timestamp,
+          updated_at: timestamp,
+        };
+        await db.checklist_items.put(deletedItem);
+        await enqueueOutbox('checklist_items', item.id, 'delete', { ...deletedItem });
+      }
+    }
+  });
+}
+
+/**
+ * Permanently deletes all notes currently in Trash.
+ */
+export async function emptyTrash(): Promise<number> {
+  const trashed = await listTrashedNotes();
+  const ids = trashed.map((n) => n.id);
+  await permanentlyDeleteNotes(ids);
+  return ids.length;
+}
+
+/**
+ * Automatically purges trashed notes older than `retentionDays` (default 7 days).
+ */
+export async function purgeExpiredTrash(
+  retentionDays = TRASH_RETENTION_DAYS
+): Promise<number> {
+  const cutoffMs = Date.now() - retentionDays * 24 * 60 * 60 * 1000;
+  const trashed = await listTrashedNotes();
+  const expiredIds = trashed
+    .filter((note) => {
+      const trashedTime = note.trashed_at ? Date.parse(note.trashed_at) : NaN;
+      return !Number.isNaN(trashedTime) && trashedTime < cutoffMs;
+    })
+    .map((n) => n.id);
+
+  if (expiredIds.length > 0) {
+    await permanentlyDeleteNotes(expiredIds);
+  }
+  return expiredIds.length;
+}
+
+/**
+ * Bulk updates pinned state across multiple notes.
+ */
+export async function bulkSetPinNotes(ids: string[], pinned: boolean): Promise<void> {
+  if (ids.length === 0) return;
+
+  await db.transaction('rw', db.notes, db.sync_outbox, async () => {
+    const timestamp = nowIso();
+    for (const id of ids) {
+      const existing = await db.notes.get(id);
+      if (!existing || existing.deleted_at || existing.is_trashed) continue;
+      if (existing.is_pinned === pinned && !(pinned && existing.is_archived)) continue;
+
+      const updated: Note = {
+        ...existing,
+        is_pinned: pinned,
+        is_archived: pinned ? false : existing.is_archived,
+        updated_at: timestamp,
+      };
+      await db.notes.put(updated);
+      await enqueueOutbox('notes', id, 'upsert', { ...updated });
+    }
+  });
+}
+
+/**
+ * Bulk updates archive state across multiple notes and returns prior snapshots for Undo.
+ */
+export async function bulkSetArchiveNotes(
+  ids: string[],
+  archived: boolean
+): Promise<Note[]> {
+  if (ids.length === 0) return [];
+  const snapshots: Note[] = [];
+
+  await db.transaction('rw', db.notes, db.sync_outbox, async () => {
+    const timestamp = nowIso();
+    for (const id of ids) {
+      const existing = await db.notes.get(id);
+      if (!existing || existing.deleted_at || existing.is_trashed) continue;
+      if (existing.is_archived === archived) continue;
+
+      snapshots.push({ ...existing });
+      const updated: Note = {
+        ...existing,
+        is_archived: archived,
+        is_pinned: archived ? false : existing.is_pinned,
+        updated_at: timestamp,
+      };
+      await db.notes.put(updated);
+      await enqueueOutbox('notes', id, 'upsert', { ...updated });
+    }
+  });
+
+  return snapshots;
+}
+
+/**
+ * Bulk updates color and/or background across multiple notes.
+ */
+export async function bulkUpdateNoteAppearance(
+  ids: string[],
+  patch: { color?: NoteColorKey; background?: string | null }
+): Promise<void> {
+  if (ids.length === 0) return;
+
+  await db.transaction('rw', db.notes, db.sync_outbox, async () => {
+    const timestamp = nowIso();
+    for (const id of ids) {
+      const existing = await db.notes.get(id);
+      if (!existing || existing.deleted_at || existing.is_trashed) continue;
+
+      const nextColor = patch.color !== undefined ? patch.color : existing.color;
+      const nextBackground =
+        patch.background !== undefined ? patch.background : existing.background;
+      if (nextColor === existing.color && nextBackground === existing.background) continue;
+
+      const updated: Note = {
+        ...existing,
+        color: nextColor,
+        background: nextBackground,
+        updated_at: timestamp,
+      };
+      await db.notes.put(updated);
+      await enqueueOutbox('notes', id, 'upsert', { ...updated });
+    }
   });
 }
 
@@ -143,6 +399,28 @@ export async function restoreNoteSnapshot(previous: Note): Promise<void> {
 export async function listActiveNotes(): Promise<Note[]> {
   const notes = await db.notes.orderBy('sort_order').toArray();
   return notes.filter((note) => !note.deleted_at && !note.is_trashed && !note.is_archived);
+}
+
+/**
+ * Queries archived (non-trashed, non-deleted) notes ordered by `sort_order`.
+ */
+export async function listArchivedNotes(): Promise<Note[]> {
+  const notes = await db.notes.orderBy('sort_order').toArray();
+  return notes.filter((note) => !note.deleted_at && !note.is_trashed && note.is_archived);
+}
+
+/**
+ * Queries trashed (non-deleted) notes ordered by most recently trashed first.
+ */
+export async function listTrashedNotes(): Promise<Note[]> {
+  const notes = await db.notes.toArray();
+  return notes
+    .filter((note) => !note.deleted_at && note.is_trashed)
+    .sort((a, b) => {
+      const aTime = a.trashed_at ?? a.updated_at;
+      const bTime = b.trashed_at ?? b.updated_at;
+      return bTime.localeCompare(aTime);
+    });
 }
 
 /**
@@ -165,7 +443,7 @@ export async function updateNoteAppearance(
 
   await db.transaction('rw', db.notes, db.sync_outbox, async () => {
     const existing = await db.notes.get(id);
-    if (!existing || existing.deleted_at) return;
+    if (!existing || existing.deleted_at || existing.is_trashed) return;
 
     const nextColor = patch.color !== undefined ? patch.color : existing.color;
     const nextBackground =

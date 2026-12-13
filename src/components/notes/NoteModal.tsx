@@ -2,13 +2,31 @@
 
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { MoreVertical, Palette, Trash2 } from 'lucide-react';
+import {
+  Archive,
+  ArchiveRestore,
+  MoreVertical,
+  Palette,
+  Pin,
+  PinOff,
+  RotateCcw,
+  Trash2,
+} from 'lucide-react';
 import { ChecklistEditor } from '@/components/checklists/ChecklistEditor';
 import { AppearancePicker } from '@/components/notes/AppearancePicker';
 import { AutoGrowTextarea } from '@/components/notes/AutoGrowTextarea';
+import { LinkifiedText } from '@/components/notes/LinkifiedText';
 import { NoteBackgroundLayer } from '@/components/notes/NoteBackgroundLayer';
+import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
 import { IconButton } from '@/components/ui/IconButton';
-import { duplicateNoteWithToast, trashNoteWithUndo } from '@/features/notes/noteActions';
+import {
+  archiveNoteWithUndo,
+  deleteForeverWithToast,
+  duplicateNoteWithToast,
+  restoreTrashedNotesWithToast,
+  togglePinWithFeedback,
+  trashNoteWithUndo,
+} from '@/features/notes/noteActions';
 import { getNoteColorCssVar } from '@/lib/constants/colors';
 import {
   addChecklistItem,
@@ -33,7 +51,7 @@ import { useUIStore } from '@/stores/uiStore';
 const AUTOSAVE_DEBOUNCE_MS = 300;
 
 /**
- * Full-focus auto-saving Keep modal editor supporting text, checklists, colors, themes, and copy.
+ * Full-focus auto-saving Keep modal editor supporting pin, archive, trash preview, colors, and checklists.
  */
 export function NoteModal() {
   const activeNoteId = useUIStore((s) => s.activeNoteId);
@@ -60,6 +78,7 @@ export function NoteModal() {
   const [isMoreOpen, setIsMoreOpen] = useState(false);
   const [isAppearanceOpen, setIsAppearanceOpen] = useState(false);
   const [paletteAnchor, setPaletteAnchor] = useState<HTMLButtonElement | null>(null);
+  const [isConfirmDeleteOpen, setIsConfirmDeleteOpen] = useState(false);
 
   const loadedNoteKeyRef = useRef<string | null>(null);
   const draftRef = useRef({ id: '', title: '', content: '' });
@@ -68,7 +87,7 @@ export function NoteModal() {
 
   useEffect(() => {
     if (!note) return;
-    const key = `${note.id}:${note.type}`;
+    const key = `${note.id}:${note.type}:${note.is_trashed}`;
     if (loadedNoteKeyRef.current !== key) {
       loadedNoteKeyRef.current = key;
       setTitle(note.title);
@@ -82,6 +101,7 @@ export function NoteModal() {
       loadedNoteKeyRef.current = null;
       setIsMoreOpen(false);
       setIsAppearanceOpen(false);
+      setIsConfirmDeleteOpen(false);
     }
   }, [activeNoteId]);
 
@@ -101,14 +121,15 @@ export function NoteModal() {
       window.clearTimeout(timerRef.current);
       timerRef.current = null;
     }
+    if (!note || note.is_trashed) return;
     const { id, title: draftTitle, content: draftContent } = draftRef.current;
     if (!id) return;
-    if (note?.type === 'checklist') {
+    if (note.type === 'checklist') {
       await updateTextNote(id, { title: draftTitle });
     } else {
       await updateTextNote(id, { title: draftTitle, content: draftContent });
     }
-  }, [note?.type]);
+  }, [note]);
 
   const scheduleSave = useCallback(
     (nextTitle: string, nextContent: string, noteType: 'text' | 'checklist') => {
@@ -144,7 +165,9 @@ export function NoteModal() {
 
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
-        if (isAppearanceOpen) {
+        if (isConfirmDeleteOpen) {
+          setIsConfirmDeleteOpen(false);
+        } else if (isAppearanceOpen) {
           setIsAppearanceOpen(false);
         } else if (isMoreOpen) {
           setIsMoreOpen(false);
@@ -156,7 +179,7 @@ export function NoteModal() {
 
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [activeNoteId, isAppearanceOpen, isMoreOpen, handleClose]);
+  }, [activeNoteId, isConfirmDeleteOpen, isAppearanceOpen, isMoreOpen, handleClose]);
 
   const handleDelete = async () => {
     if (!activeNoteId) return;
@@ -169,6 +192,15 @@ export function NoteModal() {
     setIsAppearanceOpen(false);
     closeNoteModal();
     await trashNoteWithUndo(idToDelete);
+  };
+
+  const handleArchiveToggle = async () => {
+    if (!note) return;
+    await flushSave();
+    const id = note.id;
+    const nextArchived = !note.is_archived;
+    closeNoteModal();
+    await archiveNoteWithUndo(id, nextArchived);
   };
 
   const handleDuplicate = async () => {
@@ -196,192 +228,291 @@ export function NoteModal() {
   const hasCheckedItems = items.some((item) => item.is_checked);
 
   return (
-    <div
-      role="dialog"
-      aria-modal="true"
-      aria-label={title ? `Edit note ${title}` : 'Edit note'}
-      className="fixed inset-0 z-40 flex items-center justify-center bg-black/50 p-4 backdrop-blur-[1px]"
-      onPointerDown={(e) => {
-        if (e.target === e.currentTarget) {
-          void handleClose();
-        }
-      }}
-    >
+    <>
       <div
-        style={{ backgroundColor: getNoteColorCssVar(note.color) }}
-        className={cn(
-          'relative flex max-h-[85dvh] w-full max-w-[600px] flex-col overflow-hidden rounded-xl border shadow-keep-elevated transition-colors',
-          note.color === 'default'
-            ? 'border-keep-border'
-            : 'border-transparent dark:border-white/10'
-        )}
+        role="dialog"
+        aria-modal="true"
+        aria-label={title ? `Edit note ${title}` : 'Edit note'}
+        className="fixed inset-0 z-40 flex items-center justify-center bg-black/50 p-4 backdrop-blur-[1px]"
+        onPointerDown={(e) => {
+          if (e.target === e.currentTarget) {
+            void handleClose();
+          }
+        }}
       >
-        <NoteBackgroundLayer background={note.background} />
-
-        <div className="relative z-10 flex-1 overflow-y-auto px-5 pb-3 pt-4">
-          <input
-            type="text"
-            value={title}
-            onChange={(e) => {
-              const nextTitle = e.target.value;
-              setTitle(nextTitle);
-              scheduleSave(nextTitle, content, note.type);
-            }}
-            placeholder="Title"
-            aria-label="Note title"
-            className="mb-3 w-full bg-transparent text-[20px] font-medium leading-snug text-keep-text placeholder:text-keep-text-secondary focus:outline-none"
-          />
-
-          {isChecklist ? (
-            <ChecklistEditor
-              items={items}
-              onAddItem={async (input) => {
-                const created = await addChecklistItem(note.id, input);
-                return created.id;
-              }}
-              onUpdateItem={async (id, patch) => {
-                await updateChecklistItem(id, patch);
-              }}
-              onDeleteItem={async (id) => {
-                await deleteChecklistItem(id);
-              }}
-              onReorderItems={async (orderedIds) => {
-                await reorderChecklistItems(note.id, orderedIds);
-              }}
-            />
-          ) : (
-            <AutoGrowTextarea
-              value={content}
-              onValueChange={(nextContent) => {
-                setContent(nextContent);
-                scheduleSave(title, nextContent, note.type);
-              }}
-              placeholder="Note"
-              aria-label="Note content"
-              rows={4}
-              className="min-h-[120px] text-[15px] leading-relaxed text-keep-text placeholder:text-keep-text-secondary"
-            />
+        <div
+          style={{ backgroundColor: getNoteColorCssVar(note.color) }}
+          className={cn(
+            'relative flex max-h-[85dvh] w-full max-w-[600px] flex-col overflow-hidden rounded-xl border shadow-keep-elevated transition-colors',
+            note.color === 'default'
+              ? 'border-keep-border'
+              : 'border-transparent dark:border-white/10'
           )}
-        </div>
+        >
+          <NoteBackgroundLayer background={note.background} />
 
-        <div className="relative z-10 flex items-center justify-between gap-2 border-t border-keep-border/50 px-3 py-2">
-          <div className="relative flex items-center gap-1" ref={moreMenuRef}>
-            <IconButton
-              label="Background options"
-              size="sm"
-              active={isAppearanceOpen}
-              onClick={(e) => {
-                setIsMoreOpen(false);
-                setPaletteAnchor(e.currentTarget);
-                setIsAppearanceOpen((prev) => !prev);
-              }}
-            >
-              <Palette className="h-4 w-4" />
-            </IconButton>
-
-            <IconButton label="Delete note" size="sm" onClick={() => void handleDelete()}>
-              <Trash2 className="h-4 w-4" />
-            </IconButton>
-
-            <IconButton
-              label="More options"
-              size="sm"
-              onClick={() => {
-                setIsAppearanceOpen(false);
-                setIsMoreOpen((prev) => !prev);
-              }}
-            >
-              <MoreVertical className="h-4 w-4" />
-            </IconButton>
-
-            {isMoreOpen ? (
-              <div
-                role="menu"
-                className="absolute bottom-10 left-0 z-50 min-w-[190px] rounded-lg border border-keep-border bg-keep-elevated py-1.5 shadow-keep-elevated"
-              >
-                <button
-                  type="button"
-                  role="menuitem"
-                  onClick={() => void handleDuplicate()}
-                  className="flex w-full items-center px-4 py-2 text-left text-sm text-keep-text transition-colors hover:bg-keep-hover"
-                >
-                  Make a copy
-                </button>
-
-                <button
-                  type="button"
-                  role="menuitem"
-                  onClick={() => void handleToggleChecklistMode()}
-                  className="flex w-full items-center px-4 py-2 text-left text-sm text-keep-text transition-colors hover:bg-keep-hover"
-                >
-                  {isChecklist ? 'Hide checkboxes' : 'Show checkboxes'}
-                </button>
-
-                {isChecklist && hasCheckedItems ? (
-                  <>
-                    <button
-                      type="button"
-                      role="menuitem"
-                      onClick={() => {
-                        setIsMoreOpen(false);
-                        void uncheckAllItems(note.id);
-                      }}
-                      className="flex w-full items-center px-4 py-2 text-left text-sm text-keep-text transition-colors hover:bg-keep-hover"
-                    >
-                      Uncheck all items
-                    </button>
-                    <button
-                      type="button"
-                      role="menuitem"
-                      onClick={() => {
-                        setIsMoreOpen(false);
-                        void deleteCheckedItems(note.id);
-                      }}
-                      className="flex w-full items-center px-4 py-2 text-left text-sm text-keep-text transition-colors hover:bg-keep-hover"
-                    >
-                      Delete checked items
-                    </button>
-                  </>
-                ) : null}
-
-                <button
-                  type="button"
-                  role="menuitem"
-                  onClick={() => void handleDelete()}
-                  className="flex w-full items-center px-4 py-2 text-left text-sm text-keep-text transition-colors hover:bg-keep-hover"
-                >
-                  Delete note
-                </button>
+          <div className="relative z-10 flex-1 overflow-y-auto px-5 pb-3 pt-4">
+            {note.is_trashed ? (
+              <div className="mb-3 rounded-md bg-black/5 px-3 py-1.5 text-xs text-keep-text-secondary dark:bg-white/10">
+                Note is in Trash. Restore it to make edits.
               </div>
             ) : null}
+
+            <div className="mb-3 flex items-start gap-2">
+              <input
+                type="text"
+                value={title}
+                readOnly={note.is_trashed}
+                onChange={(e) => {
+                  const nextTitle = e.target.value;
+                  setTitle(nextTitle);
+                  scheduleSave(nextTitle, content, note.type);
+                }}
+                placeholder="Title"
+                aria-label="Note title"
+                className="min-w-0 flex-1 bg-transparent text-[20px] font-medium leading-snug text-keep-text placeholder:text-keep-text-secondary focus:outline-none"
+              />
+
+              {!note.is_trashed ? (
+                <IconButton
+                  label={note.is_pinned ? 'Unpin note' : 'Pin note'}
+                  size="sm"
+                  active={note.is_pinned}
+                  onClick={() => void togglePinWithFeedback(note)}
+                >
+                  {note.is_pinned ? (
+                    <PinOff className="h-4 w-4" />
+                  ) : (
+                    <Pin className="h-4 w-4" />
+                  )}
+                </IconButton>
+              ) : null}
+            </div>
+
+            {note.is_trashed ? (
+              isChecklist ? (
+                <div className="flex flex-col gap-1.5 text-sm text-keep-text">
+                  {items.map((item) => (
+                    <div
+                      key={item.id}
+                      className={cn(
+                        'flex items-start gap-2',
+                        item.indent_level === 1 && 'pl-6',
+                        item.is_checked && 'text-keep-text-secondary line-through'
+                      )}
+                    >
+                      <span>{item.is_checked ? '☑' : '☐'}</span>
+                      <span>{item.text}</span>
+                    </div>
+                  ))}
+                </div>
+              ) : (
+                <div className="min-h-[100px] text-[15px] leading-relaxed text-keep-text">
+                  <LinkifiedText text={content} />
+                </div>
+              )
+            ) : isChecklist ? (
+              <ChecklistEditor
+                items={items}
+                onAddItem={async (input) => {
+                  const created = await addChecklistItem(note.id, input);
+                  return created.id;
+                }}
+                onUpdateItem={async (id, patch) => {
+                  await updateChecklistItem(id, patch);
+                }}
+                onDeleteItem={async (id) => {
+                  await deleteChecklistItem(id);
+                }}
+                onReorderItems={async (orderedIds) => {
+                  await reorderChecklistItems(note.id, orderedIds);
+                }}
+              />
+            ) : (
+              <AutoGrowTextarea
+                value={content}
+                onValueChange={(nextContent) => {
+                  setContent(nextContent);
+                  scheduleSave(title, nextContent, note.type);
+                }}
+                placeholder="Note"
+                aria-label="Note content"
+                rows={4}
+                className="min-h-[120px] text-[15px] leading-relaxed text-keep-text placeholder:text-keep-text-secondary"
+              />
+            )}
           </div>
 
-          <div className="flex items-center gap-3">
-            <span className="text-xs text-keep-text-secondary">
-              {formatEditedTimestamp(note.updated_at)}
-            </span>
-            <button
-              type="button"
-              onClick={() => void handleClose()}
-              className="rounded px-4 py-1.5 text-sm font-medium text-keep-text transition-colors hover:bg-keep-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-keep-accent"
-            >
-              Close
-            </button>
+          <div className="relative z-10 flex items-center justify-between gap-2 border-t border-keep-border/50 px-3 py-2">
+            {note.is_trashed ? (
+              <div className="flex items-center gap-1">
+                <IconButton
+                  label="Delete forever"
+                  size="sm"
+                  onClick={() => setIsConfirmDeleteOpen(true)}
+                >
+                  <Trash2 className="h-4 w-4" />
+                </IconButton>
+
+                <IconButton
+                  label="Restore"
+                  size="sm"
+                  onClick={async () => {
+                    const id = note.id;
+                    closeNoteModal();
+                    await restoreTrashedNotesWithToast([id]);
+                  }}
+                >
+                  <RotateCcw className="h-4 w-4" />
+                </IconButton>
+              </div>
+            ) : (
+              <div className="relative flex items-center gap-1" ref={moreMenuRef}>
+                <IconButton
+                  label="Background options"
+                  size="sm"
+                  active={isAppearanceOpen}
+                  onClick={(e) => {
+                    setIsMoreOpen(false);
+                    setPaletteAnchor(e.currentTarget);
+                    setIsAppearanceOpen((prev) => !prev);
+                  }}
+                >
+                  <Palette className="h-4 w-4" />
+                </IconButton>
+
+                <IconButton
+                  label={note.is_archived ? 'Unarchive' : 'Archive'}
+                  size="sm"
+                  onClick={() => void handleArchiveToggle()}
+                >
+                  {note.is_archived ? (
+                    <ArchiveRestore className="h-4 w-4" />
+                  ) : (
+                    <Archive className="h-4 w-4" />
+                  )}
+                </IconButton>
+
+                <IconButton label="Delete note" size="sm" onClick={() => void handleDelete()}>
+                  <Trash2 className="h-4 w-4" />
+                </IconButton>
+
+                <IconButton
+                  label="More options"
+                  size="sm"
+                  onClick={() => {
+                    setIsAppearanceOpen(false);
+                    setIsMoreOpen((prev) => !prev);
+                  }}
+                >
+                  <MoreVertical className="h-4 w-4" />
+                </IconButton>
+
+                {isMoreOpen ? (
+                  <div
+                    role="menu"
+                    className="absolute bottom-10 left-0 z-50 min-w-[190px] rounded-lg border border-keep-border bg-keep-elevated py-1.5 shadow-keep-elevated"
+                  >
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={() => void handleDuplicate()}
+                      className="flex w-full items-center px-4 py-2 text-left text-sm text-keep-text transition-colors hover:bg-keep-hover"
+                    >
+                      Make a copy
+                    </button>
+
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={() => void handleToggleChecklistMode()}
+                      className="flex w-full items-center px-4 py-2 text-left text-sm text-keep-text transition-colors hover:bg-keep-hover"
+                    >
+                      {isChecklist ? 'Hide checkboxes' : 'Show checkboxes'}
+                    </button>
+
+                    {isChecklist && hasCheckedItems ? (
+                      <>
+                        <button
+                          type="button"
+                          role="menuitem"
+                          onClick={() => {
+                            setIsMoreOpen(false);
+                            void uncheckAllItems(note.id);
+                          }}
+                          className="flex w-full items-center px-4 py-2 text-left text-sm text-keep-text transition-colors hover:bg-keep-hover"
+                        >
+                          Uncheck all items
+                        </button>
+                        <button
+                          type="button"
+                          role="menuitem"
+                          onClick={() => {
+                            setIsMoreOpen(false);
+                            void deleteCheckedItems(note.id);
+                          }}
+                          className="flex w-full items-center px-4 py-2 text-left text-sm text-keep-text transition-colors hover:bg-keep-hover"
+                        >
+                          Delete checked items
+                        </button>
+                      </>
+                    ) : null}
+
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={() => void handleDelete()}
+                      className="flex w-full items-center px-4 py-2 text-left text-sm text-keep-text transition-colors hover:bg-keep-hover"
+                    >
+                      Delete note
+                    </button>
+                  </div>
+                ) : null}
+              </div>
+            )}
+
+            <div className="flex items-center gap-3">
+              <span className="text-xs text-keep-text-secondary">
+                {formatEditedTimestamp(note.updated_at)}
+              </span>
+              <button
+                type="button"
+                onClick={() => void handleClose()}
+                className="rounded px-4 py-1.5 text-sm font-medium text-keep-text transition-colors hover:bg-keep-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-keep-accent"
+              >
+                Close
+              </button>
+            </div>
           </div>
+
+          <AppearancePicker
+            isOpen={isAppearanceOpen}
+            anchorEl={paletteAnchor}
+            selectedColor={note.color}
+            selectedBackground={note.background}
+            onSelectColor={(color) => void updateNoteAppearance(note.id, { color })}
+            onSelectBackground={(background) =>
+              void updateNoteAppearance(note.id, { background })
+            }
+            onClose={() => setIsAppearanceOpen(false)}
+          />
         </div>
-
-        <AppearancePicker
-          isOpen={isAppearanceOpen}
-          anchorEl={paletteAnchor}
-          selectedColor={note.color}
-          selectedBackground={note.background}
-          onSelectColor={(color) => void updateNoteAppearance(note.id, { color })}
-          onSelectBackground={(background) =>
-            void updateNoteAppearance(note.id, { background })
-          }
-          onClose={() => setIsAppearanceOpen(false)}
-        />
       </div>
-    </div>
+
+      <ConfirmDialog
+        isOpen={isConfirmDeleteOpen}
+        title="Delete note forever?"
+        description="This note will be permanently deleted and cannot be recovered."
+        confirmLabel="Delete forever"
+        destructive
+        onCancel={() => setIsConfirmDeleteOpen(false)}
+        onConfirm={async () => {
+          setIsConfirmDeleteOpen(false);
+          const id = note.id;
+          closeNoteModal();
+          await deleteForeverWithToast([id]);
+        }}
+      />
+    </>
   );
 }
