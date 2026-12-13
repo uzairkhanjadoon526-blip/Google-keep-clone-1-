@@ -1,6 +1,7 @@
 import { createId, db, LOCAL_USER_ID, nowIso } from '@/lib/db/dexie';
 import { enqueueOutbox } from '@/lib/db/outbox';
-import type { Note } from '@/types/domain';
+import type { NoteColorKey } from '@/lib/constants/colors';
+import type { ChecklistItem, Note } from '@/types/domain';
 
 export const NOTE_SORT_STEP = 1024;
 
@@ -13,6 +14,8 @@ export async function getTopNoteSortOrder(): Promise<number> {
 export interface CreateTextNoteInput {
   title?: string;
   content?: string;
+  color?: NoteColorKey;
+  background?: string | null;
 }
 
 export interface UpdateTextNoteInput {
@@ -31,8 +34,8 @@ export async function createTextNote(input: CreateTextNoteInput): Promise<Note> 
     type: 'text',
     title: input.title ?? '',
     content: input.content ?? '',
-    color: 'default',
-    background: null,
+    color: input.color ?? 'default',
+    background: input.background ?? null,
     is_pinned: false,
     is_archived: false,
     is_trashed: false,
@@ -149,4 +152,96 @@ export async function getNoteById(id: string): Promise<Note | undefined> {
   const note = await db.notes.get(id);
   if (!note || note.deleted_at) return undefined;
   return note;
+}
+
+/**
+ * Updates a note's color and/or background theme and records an outbox mutation.
+ */
+export async function updateNoteAppearance(
+  id: string,
+  patch: { color?: NoteColorKey; background?: string | null }
+): Promise<Note | null> {
+  let updated: Note | null = null;
+
+  await db.transaction('rw', db.notes, db.sync_outbox, async () => {
+    const existing = await db.notes.get(id);
+    if (!existing || existing.deleted_at) return;
+
+    const nextColor = patch.color !== undefined ? patch.color : existing.color;
+    const nextBackground =
+      patch.background !== undefined ? patch.background : existing.background;
+
+    if (nextColor === existing.color && nextBackground === existing.background) {
+      updated = existing;
+      return;
+    }
+
+    updated = {
+      ...existing,
+      color: nextColor,
+      background: nextBackground,
+      updated_at: nowIso(),
+    };
+
+    await db.notes.put(updated);
+    await enqueueOutbox('notes', id, 'upsert', { ...updated });
+  });
+
+  return updated;
+}
+
+/**
+ * Creates a full copy of a text or checklist note (including checklist rows, color, and background).
+ */
+export async function duplicateNote(sourceNoteId: string): Promise<Note | null> {
+  const source = await db.notes.get(sourceNoteId);
+  if (!source || source.deleted_at) return null;
+
+  const timestamp = nowIso();
+  const copiedNoteId = createId();
+  const sortOrder = await getTopNoteSortOrder();
+
+  const copiedNote: Note = {
+    ...source,
+    id: copiedNoteId,
+    is_pinned: false,
+    is_archived: false,
+    is_trashed: false,
+    trashed_at: null,
+    sort_order: sortOrder,
+    created_at: timestamp,
+    updated_at: timestamp,
+    deleted_at: null,
+  };
+
+  await db.transaction('rw', db.notes, db.checklist_items, db.sync_outbox, async () => {
+    await db.notes.put(copiedNote);
+    await enqueueOutbox('notes', copiedNote.id, 'upsert', { ...copiedNote });
+
+    if (source.type === 'checklist') {
+      const sourceItems = (
+        await db.checklist_items.where('note_id').equals(sourceNoteId).toArray()
+      )
+        .filter((item) => !item.deleted_at)
+        .sort((a, b) => a.sort_order - b.sort_order);
+
+      const copiedItems: ChecklistItem[] = sourceItems.map((item) => ({
+        ...item,
+        id: createId(),
+        note_id: copiedNoteId,
+        created_at: timestamp,
+        updated_at: timestamp,
+        deleted_at: null,
+      }));
+
+      if (copiedItems.length > 0) {
+        await db.checklist_items.bulkPut(copiedItems);
+        for (const item of copiedItems) {
+          await enqueueOutbox('checklist_items', item.id, 'upsert', { ...item });
+        }
+      }
+    }
+  });
+
+  return copiedNote;
 }

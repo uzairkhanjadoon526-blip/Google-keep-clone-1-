@@ -2,11 +2,14 @@
 
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { MoreVertical, Trash2 } from 'lucide-react';
+import { MoreVertical, Palette, Trash2 } from 'lucide-react';
 import { ChecklistEditor } from '@/components/checklists/ChecklistEditor';
+import { AppearancePicker } from '@/components/notes/AppearancePicker';
 import { AutoGrowTextarea } from '@/components/notes/AutoGrowTextarea';
+import { NoteBackgroundLayer } from '@/components/notes/NoteBackgroundLayer';
 import { IconButton } from '@/components/ui/IconButton';
-import { trashNoteWithUndo } from '@/features/notes/noteActions';
+import { duplicateNoteWithToast, trashNoteWithUndo } from '@/features/notes/noteActions';
+import { getNoteColorCssVar } from '@/lib/constants/colors';
 import {
   addChecklistItem,
   convertChecklistToText,
@@ -18,14 +21,19 @@ import {
   uncheckAllItems,
   updateChecklistItem,
 } from '@/lib/db/repositories/checklistRepository';
-import { getNoteById, updateTextNote } from '@/lib/db/repositories/noteRepository';
+import {
+  getNoteById,
+  updateNoteAppearance,
+  updateTextNote,
+} from '@/lib/db/repositories/noteRepository';
 import { formatEditedTimestamp } from '@/lib/utils/dates';
+import { cn } from '@/lib/utils/cn';
 import { useUIStore } from '@/stores/uiStore';
 
 const AUTOSAVE_DEBOUNCE_MS = 300;
 
 /**
- * Full-focus auto-saving Keep modal editor supporting both text notes and interactive checklists.
+ * Full-focus auto-saving Keep modal editor supporting text, checklists, colors, themes, and copy.
  */
 export function NoteModal() {
   const activeNoteId = useUIStore((s) => s.activeNoteId);
@@ -50,6 +58,8 @@ export function NoteModal() {
   const [title, setTitle] = useState('');
   const [content, setContent] = useState('');
   const [isMoreOpen, setIsMoreOpen] = useState(false);
+  const [isAppearanceOpen, setIsAppearanceOpen] = useState(false);
+  const [paletteAnchor, setPaletteAnchor] = useState<HTMLButtonElement | null>(null);
 
   const loadedNoteKeyRef = useRef<string | null>(null);
   const draftRef = useRef({ id: '', title: '', content: '' });
@@ -71,6 +81,7 @@ export function NoteModal() {
     if (!activeNoteId) {
       loadedNoteKeyRef.current = null;
       setIsMoreOpen(false);
+      setIsAppearanceOpen(false);
     }
   }, [activeNoteId]);
 
@@ -124,6 +135,7 @@ export function NoteModal() {
   const handleClose = useCallback(async () => {
     await flushSave();
     setIsMoreOpen(false);
+    setIsAppearanceOpen(false);
     closeNoteModal();
   }, [flushSave, closeNoteModal]);
 
@@ -132,7 +144,9 @@ export function NoteModal() {
 
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
-        if (isMoreOpen) {
+        if (isAppearanceOpen) {
+          setIsAppearanceOpen(false);
+        } else if (isMoreOpen) {
           setIsMoreOpen(false);
         } else {
           void handleClose();
@@ -142,7 +156,7 @@ export function NoteModal() {
 
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [activeNoteId, isMoreOpen, handleClose]);
+  }, [activeNoteId, isAppearanceOpen, isMoreOpen, handleClose]);
 
   const handleDelete = async () => {
     if (!activeNoteId) return;
@@ -152,8 +166,16 @@ export function NoteModal() {
     }
     const idToDelete = activeNoteId;
     setIsMoreOpen(false);
+    setIsAppearanceOpen(false);
     closeNoteModal();
     await trashNoteWithUndo(idToDelete);
+  };
+
+  const handleDuplicate = async () => {
+    if (!note) return;
+    setIsMoreOpen(false);
+    await flushSave();
+    await duplicateNoteWithToast(note.id);
   };
 
   const handleToggleChecklistMode = async () => {
@@ -185,8 +207,18 @@ export function NoteModal() {
         }
       }}
     >
-      <div className="flex max-h-[85dvh] w-full max-w-[600px] flex-col rounded-xl border border-keep-border bg-[var(--note-default)] shadow-keep-elevated">
-        <div className="flex-1 overflow-y-auto px-5 pb-3 pt-4">
+      <div
+        style={{ backgroundColor: getNoteColorCssVar(note.color) }}
+        className={cn(
+          'relative flex max-h-[85dvh] w-full max-w-[600px] flex-col overflow-hidden rounded-xl border shadow-keep-elevated transition-colors',
+          note.color === 'default'
+            ? 'border-keep-border'
+            : 'border-transparent dark:border-white/10'
+        )}
+      >
+        <NoteBackgroundLayer background={note.background} />
+
+        <div className="relative z-10 flex-1 overflow-y-auto px-5 pb-3 pt-4">
           <input
             type="text"
             value={title}
@@ -232,8 +264,21 @@ export function NoteModal() {
           )}
         </div>
 
-        <div className="flex items-center justify-between gap-2 border-t border-keep-border/60 px-3 py-2">
+        <div className="relative z-10 flex items-center justify-between gap-2 border-t border-keep-border/50 px-3 py-2">
           <div className="relative flex items-center gap-1" ref={moreMenuRef}>
+            <IconButton
+              label="Background options"
+              size="sm"
+              active={isAppearanceOpen}
+              onClick={(e) => {
+                setIsMoreOpen(false);
+                setPaletteAnchor(e.currentTarget);
+                setIsAppearanceOpen((prev) => !prev);
+              }}
+            >
+              <Palette className="h-4 w-4" />
+            </IconButton>
+
             <IconButton label="Delete note" size="sm" onClick={() => void handleDelete()}>
               <Trash2 className="h-4 w-4" />
             </IconButton>
@@ -241,7 +286,10 @@ export function NoteModal() {
             <IconButton
               label="More options"
               size="sm"
-              onClick={() => setIsMoreOpen((prev) => !prev)}
+              onClick={() => {
+                setIsAppearanceOpen(false);
+                setIsMoreOpen((prev) => !prev);
+              }}
             >
               <MoreVertical className="h-4 w-4" />
             </IconButton>
@@ -251,6 +299,15 @@ export function NoteModal() {
                 role="menu"
                 className="absolute bottom-10 left-0 z-50 min-w-[190px] rounded-lg border border-keep-border bg-keep-elevated py-1.5 shadow-keep-elevated"
               >
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={() => void handleDuplicate()}
+                  className="flex w-full items-center px-4 py-2 text-left text-sm text-keep-text transition-colors hover:bg-keep-hover"
+                >
+                  Make a copy
+                </button>
+
                 <button
                   type="button"
                   role="menuitem"
@@ -312,6 +369,18 @@ export function NoteModal() {
             </button>
           </div>
         </div>
+
+        <AppearancePicker
+          isOpen={isAppearanceOpen}
+          anchorEl={paletteAnchor}
+          selectedColor={note.color}
+          selectedBackground={note.background}
+          onSelectColor={(color) => void updateNoteAppearance(note.id, { color })}
+          onSelectBackground={(background) =>
+            void updateNoteAppearance(note.id, { background })
+          }
+          onClose={() => setIsAppearanceOpen(false)}
+        />
       </div>
     </div>
   );

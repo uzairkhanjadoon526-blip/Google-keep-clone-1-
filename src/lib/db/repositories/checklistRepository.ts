@@ -1,6 +1,7 @@
 import { createId, db, LOCAL_USER_ID, nowIso } from '@/lib/db/dexie';
 import { enqueueOutbox } from '@/lib/db/outbox';
 import { getTopNoteSortOrder } from '@/lib/db/repositories/noteRepository';
+import type { NoteColorKey } from '@/lib/constants/colors';
 import type { ChecklistItem, Note } from '@/types/domain';
 
 const ITEM_SORT_STEP = 1024;
@@ -60,6 +61,8 @@ export async function listChecklistItemsByNoteIds(
  */
 export async function createChecklistNote(input: {
   title?: string;
+  color?: NoteColorKey;
+  background?: string | null;
   items: ChecklistDraftItem[];
 }): Promise<Note> {
   const timestamp = nowIso();
@@ -70,8 +73,8 @@ export async function createChecklistNote(input: {
     type: 'checklist',
     title: input.title ?? '',
     content: '',
-    color: 'default',
-    background: null,
+    color: input.color ?? 'default',
+    background: input.background ?? null,
     is_pinned: false,
     is_archived: false,
     is_trashed: false,

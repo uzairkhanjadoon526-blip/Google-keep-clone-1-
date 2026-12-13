@@ -37,3 +37,21 @@ export const NOTE_COLORS: readonly NoteColorDefinition[] = [
   { key: 'clay', label: 'Clay', cssVar: 'var(--note-clay)', lightHex: '#e9e3d4', darkHex: '#4b443a' },
   { key: 'chalk', label: 'Chalk', cssVar: 'var(--note-chalk)', lightHex: '#efeff1', darkHex: '#232427' },
 ] as const;
+
+const COLOR_MAP: Record<NoteColorKey, NoteColorDefinition> = NOTE_COLORS.reduce(
+  (acc, item) => {
+    acc[item.key] = item;
+    return acc;
+  },
+  {} as Record<NoteColorKey, NoteColorDefinition>
+);
+
+/**
+ * Resolves a note's color key into its CSS variable value, falling back to default.
+ */
+export function getNoteColorCssVar(key: NoteColorKey | string | null | undefined): string {
+  if (key && key in COLOR_MAP) {
+    return COLOR_MAP[key as NoteColorKey].cssVar;
+  }
+  return COLOR_MAP.default.cssVar;
+}

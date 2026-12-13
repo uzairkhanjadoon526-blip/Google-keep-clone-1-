@@ -1,4 +1,8 @@
-import { moveNoteToTrash, restoreNoteSnapshot } from '@/lib/db/repositories/noteRepository';
+import {
+  duplicateNote,
+  moveNoteToTrash,
+  restoreNoteSnapshot,
+} from '@/lib/db/repositories/noteRepository';
 import { useUIStore } from '@/stores/uiStore';
 
 /**
@@ -14,5 +18,17 @@ export async function trashNoteWithUndo(noteId: string): Promise<void> {
     onAction: async () => {
       await restoreNoteSnapshot(previous);
     },
+  });
+}
+
+/**
+ * Duplicates a note (text or checklist) and notifies the user with a snackbar.
+ */
+export async function duplicateNoteWithToast(noteId: string): Promise<void> {
+  const copied = await duplicateNote(noteId);
+  if (!copied) return;
+
+  useUIStore.getState().showToast({
+    message: 'Note copied',
   });
 }

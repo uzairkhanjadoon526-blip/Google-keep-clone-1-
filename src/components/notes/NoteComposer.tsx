@@ -1,16 +1,18 @@
 'use client';
 
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { CheckSquare, FileText } from 'lucide-react';
-import {
-  ChecklistEditor,
-} from '@/components/checklists/ChecklistEditor';
+import { CheckSquare, FileText, Palette } from 'lucide-react';
+import { ChecklistEditor } from '@/components/checklists/ChecklistEditor';
 import type { EditableChecklistItem } from '@/components/checklists/ChecklistRow';
+import { AppearancePicker } from '@/components/notes/AppearancePicker';
 import { AutoGrowTextarea } from '@/components/notes/AutoGrowTextarea';
+import { NoteBackgroundLayer } from '@/components/notes/NoteBackgroundLayer';
 import { IconButton } from '@/components/ui/IconButton';
+import { getNoteColorCssVar, type NoteColorKey } from '@/lib/constants/colors';
 import { createId } from '@/lib/db/dexie';
 import { createChecklistNote } from '@/lib/db/repositories/checklistRepository';
 import { createTextNote } from '@/lib/db/repositories/noteRepository';
+import { cn } from '@/lib/utils/cn';
 import type { NoteType } from '@/types/domain';
 
 interface NoteComposerProps {
@@ -19,7 +21,7 @@ interface NoteComposerProps {
 }
 
 /**
- * Google Keep inline "Take a note..." bar supporting both text notes and interactive checklists.
+ * Google Keep inline "Take a note..." bar supporting text notes, checklists, colors, and themes.
  */
 export function NoteComposer({
   requestedMode = null,
@@ -30,31 +32,41 @@ export function NoteComposer({
   const [title, setTitle] = useState('');
   const [content, setContent] = useState('');
   const [items, setItems] = useState<EditableChecklistItem[]>([]);
+  const [color, setColor] = useState<NoteColorKey>('default');
+  const [background, setBackground] = useState<string | null>(null);
+  const [isAppearanceOpen, setIsAppearanceOpen] = useState(false);
+  const [paletteAnchor, setPaletteAnchor] = useState<HTMLButtonElement | null>(null);
   const [isSaving, setIsSaving] = useState(false);
 
   const containerRef = useRef<HTMLDivElement>(null);
   const titleInputRef = useRef<HTMLInputElement>(null);
   const contentInputRef = useRef<HTMLTextAreaElement>(null);
+
   const draftRef = useRef({
     mode: 'text' as NoteType,
     title: '',
     content: '',
     items: [] as EditableChecklistItem[],
+    color: 'default' as NoteColorKey,
+    background: null as string | null,
   });
 
   useEffect(() => {
-    draftRef.current = { mode, title, content, items };
-  }, [mode, title, content, items]);
+    draftRef.current = { mode, title, content, items, color, background };
+  }, [mode, title, content, items, color, background]);
 
   const commitAndCollapse = useCallback(async () => {
     const snapshot = draftRef.current;
     const trimmedTitle = snapshot.title.trim();
 
     setIsExpanded(false);
+    setIsAppearanceOpen(false);
     setMode('text');
     setTitle('');
     setContent('');
     setItems([]);
+    setColor('default');
+    setBackground(null);
 
     if (isSaving) return;
 
@@ -66,6 +78,8 @@ export function NoteComposer({
       try {
         await createChecklistNote({
           title: trimmedTitle,
+          color: snapshot.color,
+          background: snapshot.background,
           items: nonEmptyItems.map((item) => ({
             text: item.text,
             is_checked: item.is_checked,
@@ -86,6 +100,8 @@ export function NoteComposer({
       await createTextNote({
         title: trimmedTitle,
         content: rawContent.trimEnd(),
+        color: snapshot.color,
+        background: snapshot.background,
       });
     } finally {
       setIsSaving(false);
@@ -111,14 +127,20 @@ export function NoteComposer({
     if (!isExpanded) return;
 
     const handlePointerDown = (event: PointerEvent) => {
-      if (containerRef.current && !containerRef.current.contains(event.target as Node)) {
+      const target = event.target as Element | null;
+      if (target?.closest('[data-keep-popover="true"]')) return;
+      if (containerRef.current && !containerRef.current.contains(target)) {
         void commitAndCollapse();
       }
     };
 
     const handleKeyDown = (event: KeyboardEvent) => {
       if (event.key === 'Escape') {
-        void commitAndCollapse();
+        if (isAppearanceOpen) {
+          setIsAppearanceOpen(false);
+        } else {
+          void commitAndCollapse();
+        }
       }
     };
 
@@ -128,7 +150,7 @@ export function NoteComposer({
       document.removeEventListener('pointerdown', handlePointerDown);
       window.removeEventListener('keydown', handleKeyDown);
     };
-  }, [isExpanded, commitAndCollapse]);
+  }, [isExpanded, isAppearanceOpen, commitAndCollapse]);
 
   const handleExpand = (nextMode: NoteType) => {
     setMode(nextMode);
@@ -235,58 +257,92 @@ export function NoteComposer({
           </IconButton>
         </div>
       ) : (
-        <div className="rounded-lg border border-keep-border bg-keep-elevated px-4 pb-2 pt-3 shadow-keep-elevated">
-          <input
-            ref={titleInputRef}
-            type="text"
-            value={title}
-            onChange={(e) => setTitle(e.target.value)}
-            placeholder="Title"
-            aria-label="Note title"
-            className="mb-2.5 w-full bg-transparent text-base font-medium text-keep-text placeholder:text-keep-text-secondary focus:outline-none"
-          />
-
-          {mode === 'checklist' ? (
-            <ChecklistEditor
-              items={items}
-              onAddItem={handleAddDraftItem}
-              onUpdateItem={handleUpdateDraftItem}
-              onDeleteItem={handleDeleteDraftItem}
-              onReorderItems={handleReorderDraftItems}
-            />
-          ) : (
-            <AutoGrowTextarea
-              ref={contentInputRef}
-              value={content}
-              onValueChange={setContent}
-              placeholder="Take a note..."
-              aria-label="Note content"
-              rows={2}
-              className="text-sm leading-relaxed text-keep-text placeholder:text-keep-text-secondary"
-            />
+        <div
+          style={{ backgroundColor: getNoteColorCssVar(color) }}
+          className={cn(
+            'relative overflow-hidden rounded-lg border px-4 pb-2 pt-3 shadow-keep-elevated transition-colors',
+            color === 'default' ? 'border-keep-border' : 'border-transparent dark:border-white/10'
           )}
+        >
+          <NoteBackgroundLayer background={background} />
 
-          <div className="mt-3 flex items-center justify-between">
-            <IconButton
-              label={mode === 'checklist' ? 'Hide checkboxes' : 'Show checkboxes'}
-              size="sm"
-              onClick={handleToggleMode}
-            >
-              {mode === 'checklist' ? (
-                <FileText className="h-4 w-4" />
-              ) : (
-                <CheckSquare className="h-4 w-4" />
-              )}
-            </IconButton>
+          <div className="relative z-10">
+            <input
+              ref={titleInputRef}
+              type="text"
+              value={title}
+              onChange={(e) => setTitle(e.target.value)}
+              placeholder="Title"
+              aria-label="Note title"
+              className="mb-2.5 w-full bg-transparent text-base font-medium text-keep-text placeholder:text-keep-text-secondary focus:outline-none"
+            />
 
-            <button
-              type="button"
-              onClick={() => void commitAndCollapse()}
-              className="rounded px-4 py-1.5 text-sm font-medium text-keep-text transition-colors hover:bg-keep-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-keep-accent"
-            >
-              Close
-            </button>
+            {mode === 'checklist' ? (
+              <ChecklistEditor
+                items={items}
+                onAddItem={handleAddDraftItem}
+                onUpdateItem={handleUpdateDraftItem}
+                onDeleteItem={handleDeleteDraftItem}
+                onReorderItems={handleReorderDraftItems}
+              />
+            ) : (
+              <AutoGrowTextarea
+                ref={contentInputRef}
+                value={content}
+                onValueChange={setContent}
+                placeholder="Take a note..."
+                aria-label="Note content"
+                rows={2}
+                className="text-sm leading-relaxed text-keep-text placeholder:text-keep-text-secondary"
+              />
+            )}
+
+            <div className="mt-3 flex items-center justify-between">
+              <div className="flex items-center gap-1">
+                <IconButton
+                  label="Background options"
+                  size="sm"
+                  active={isAppearanceOpen}
+                  onClick={(e) => {
+                    setPaletteAnchor(e.currentTarget);
+                    setIsAppearanceOpen((prev) => !prev);
+                  }}
+                >
+                  <Palette className="h-4 w-4" />
+                </IconButton>
+
+                <IconButton
+                  label={mode === 'checklist' ? 'Hide checkboxes' : 'Show checkboxes'}
+                  size="sm"
+                  onClick={handleToggleMode}
+                >
+                  {mode === 'checklist' ? (
+                    <FileText className="h-4 w-4" />
+                  ) : (
+                    <CheckSquare className="h-4 w-4" />
+                  )}
+                </IconButton>
+              </div>
+
+              <button
+                type="button"
+                onClick={() => void commitAndCollapse()}
+                className="rounded px-4 py-1.5 text-sm font-medium text-keep-text transition-colors hover:bg-keep-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-keep-accent"
+              >
+                Close
+              </button>
+            </div>
           </div>
+
+          <AppearancePicker
+            isOpen={isAppearanceOpen}
+            anchorEl={paletteAnchor}
+            selectedColor={color}
+            selectedBackground={background}
+            onSelectColor={setColor}
+            onSelectBackground={setBackground}
+            onClose={() => setIsAppearanceOpen(false)}
+          />
         </div>
       )}
     </div>
