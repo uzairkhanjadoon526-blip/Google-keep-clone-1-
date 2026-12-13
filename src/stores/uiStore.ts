@@ -5,12 +5,21 @@ import { create } from 'zustand';
 export type ThemePreference = 'system' | 'light' | 'dark';
 export type ViewMode = 'grid' | 'list';
 
+export interface ToastItem {
+  id: string;
+  message: string;
+  actionLabel?: string;
+  onAction?: () => Promise<void> | void;
+}
+
 interface UIState {
   theme: ThemePreference;
   viewMode: ViewMode;
   isDesktopSidebarExpanded: boolean;
   isMobileDrawerOpen: boolean;
   searchQuery: string;
+  activeNoteId: string | null;
+  toast: ToastItem | null;
   setTheme: (theme: ThemePreference) => void;
   cycleTheme: () => void;
   setViewMode: (viewMode: ViewMode) => void;
@@ -18,6 +27,10 @@ interface UIState {
   toggleDesktopSidebar: () => void;
   setMobileDrawerOpen: (open: boolean) => void;
   setSearchQuery: (query: string) => void;
+  openNoteModal: (noteId: string) => void;
+  closeNoteModal: () => void;
+  showToast: (toast: Omit<ToastItem, 'id'>) => void;
+  dismissToast: () => void;
 }
 
 const THEME_STORAGE_KEY = 'keep-theme-preference';
@@ -32,6 +45,8 @@ export const useUIStore = create<UIState>((set, get) => ({
   isDesktopSidebarExpanded: true,
   isMobileDrawerOpen: false,
   searchQuery: '',
+  activeNoteId: null,
+  toast: null,
 
   setTheme: (theme) => {
     if (typeof window !== 'undefined') {
@@ -65,6 +80,20 @@ export const useUIStore = create<UIState>((set, get) => ({
   setMobileDrawerOpen: (open) => set({ isMobileDrawerOpen: open }),
 
   setSearchQuery: (searchQuery) => set({ searchQuery }),
+
+  openNoteModal: (activeNoteId) => set({ activeNoteId }),
+
+  closeNoteModal: () => set({ activeNoteId: null }),
+
+  showToast: (toast) =>
+    set({
+      toast: {
+        ...toast,
+        id: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+      },
+    }),
+
+  dismissToast: () => set({ toast: null }),
 }));
 
 export { THEME_STORAGE_KEY, VIEW_STORAGE_KEY };

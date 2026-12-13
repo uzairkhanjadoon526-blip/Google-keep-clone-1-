@@ -2,6 +2,7 @@ import React from 'react';
 import { TopBar } from '@/components/layout/TopBar';
 import { SideDrawer } from '@/components/layout/SideDrawer';
 import { MobileBottomBar } from '@/components/layout/MobileBottomBar';
+import { ToastBar } from '@/components/ui/ToastBar';
 
 /**
  * Primary application shell combining TopBar, collapsible SideDrawer, main workspace, and MobileBottomBar.
@@ -16,6 +17,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           <div className="mx-auto max-w-[1200px]">{children}</div>
         </main>
       </div>
+      <ToastBar />
       <MobileBottomBar />
     </div>
   );

@@ -1,0 +1,54 @@
+import type { NoteColorKey } from '@/lib/constants/colors';
+
+export type NoteType = 'text' | 'checklist';
+
+export interface Note {
+  id: string;
+  user_id: string;
+  type: NoteType;
+  title: string;
+  content: string;
+  color: NoteColorKey;
+  background: string | null;
+  is_pinned: boolean;
+  is_archived: boolean;
+  is_trashed: boolean;
+  trashed_at: string | null;
+  sort_order: number;
+  created_at: string;
+  updated_at: string;
+  deleted_at: string | null;
+}
+
+export type SyncTableName =
+  | 'notes'
+  | 'checklist_items'
+  | 'labels'
+  | 'note_labels'
+  | 'reminders'
+  | 'attachments';
+
+export type SyncOperation = 'upsert' | 'delete';
+
+export interface SyncOutboxEntry {
+  id?: number;
+  table_name: SyncTableName;
+  record_id: string;
+  operation: SyncOperation;
+  payload: Record<string, unknown>;
+  retry_count: number;
+  last_error: string | null;
+  created_at: string;
+}
+
+export interface SyncMetaEntry {
+  key: string;
+  value: string;
+}
+
+export interface LocalBlobEntry {
+  id: string;
+  mime_type: string;
+  blob: Blob;
+  uploaded: boolean;
+}

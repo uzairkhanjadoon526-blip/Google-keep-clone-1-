@@ -1,0 +1,46 @@
+import Dexie, { type Table } from 'dexie';
+import type { LocalBlobEntry, Note, SyncMetaEntry, SyncOutboxEntry } from '@/types/domain';
+
+export const LOCAL_USER_ID = 'local';
+
+class KeepDatabase extends Dexie {
+  notes!: Table<Note, string>;
+  sync_outbox!: Table<SyncOutboxEntry, number>;
+  sync_meta!: Table<SyncMetaEntry, string>;
+  local_blobs!: Table<LocalBlobEntry, string>;
+
+  constructor() {
+    super('google-keep-clone-db');
+
+    this.version(1).stores({
+      notes:
+        'id, user_id, type, is_pinned, is_archived, is_trashed, sort_order, updated_at, deleted_at',
+      sync_outbox: '++id, table_name, record_id, created_at',
+      sync_meta: 'key',
+      local_blobs: 'id, uploaded',
+    });
+  }
+}
+
+export const db = new KeepDatabase();
+
+/**
+ * Returns the current UTC ISO-8601 timestamp.
+ */
+export function nowIso(): string {
+  return new Date().toISOString();
+}
+
+/**
+ * Generates a RFC-4122 v4 UUID suitable for client-side primary keys.
+ */
+export function createId(): string {
+  if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
+    return crypto.randomUUID();
+  }
+  return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, (c) => {
+    const r = (Math.random() * 16) | 0;
+    const v = c === 'x' ? r : (r & 0x3) | 0x8;
+    return v.toString(16);
+  });
+}

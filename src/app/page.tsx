@@ -1,11 +1,10 @@
-import { Lightbulb } from 'lucide-react';
-import { EmptyState } from '@/components/layout/EmptyState';
+import { Suspense } from 'react';
+import { NotesWorkspace } from '@/features/notes/NotesWorkspace';
 
 export default function NotesPage() {
   return (
-    <EmptyState
-      icon={Lightbulb}
-      message="Notes you add appear here"
-    />
+    <Suspense fallback={<div className="py-16 text-center text-sm text-keep-text-muted">Loading notes...</div>}>
+      <NotesWorkspace />
+    </Suspense>
   );
 }
