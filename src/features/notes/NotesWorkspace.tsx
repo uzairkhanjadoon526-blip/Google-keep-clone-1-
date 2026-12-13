@@ -11,6 +11,7 @@ import { SectionedNoteGrid } from '@/components/notes/SectionedNoteGrid';
 import { useChecklistMap } from '@/features/notes/useChecklistMap';
 import { useNoteLabelsMap } from '@/features/notes/useNoteLabelsMap';
 import { useAttachmentMap } from '@/features/notes/useAttachmentMap';
+import { useVoiceRecordingMap } from '@/features/notes/useVoiceRecordingMap';
 import { listActiveNotes } from '@/lib/db/repositories/noteRepository';
 
 /**
@@ -31,6 +32,7 @@ export function NotesWorkspace() {
   const checklistItemsByNoteId = useChecklistMap(notes);
   const labelsByNoteId = useNoteLabelsMap(notes);
   const attachmentsByNoteId = useAttachmentMap(notes);
+  const voiceRecordingsByNoteId = useVoiceRecordingMap(notes);
 
   const handleExpandHandled = useCallback(() => {
     router.replace('/', { scroll: false });
@@ -53,6 +55,7 @@ export function NotesWorkspace() {
           checklistItemsByNoteId={checklistItemsByNoteId}
           labelsByNoteId={labelsByNoteId}
           attachmentsByNoteId={attachmentsByNoteId}
+          voiceRecordingsByNoteId={voiceRecordingsByNoteId}
           isSortable
         />
       )}

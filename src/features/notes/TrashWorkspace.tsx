@@ -10,6 +10,7 @@ import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
 import { useChecklistMap } from '@/features/notes/useChecklistMap';
 import { useNoteLabelsMap } from '@/features/notes/useNoteLabelsMap';
 import { useAttachmentMap } from '@/features/notes/useAttachmentMap';
+import { useVoiceRecordingMap } from '@/features/notes/useVoiceRecordingMap';
 import {
   emptyTrash,
   listTrashedNotes,
@@ -35,6 +36,7 @@ export function TrashWorkspace() {
   const checklistItemsByNoteId = useChecklistMap(notes);
   const labelsByNoteId = useNoteLabelsMap(notes);
   const attachmentsByNoteId = useAttachmentMap(notes);
+  const voiceRecordingsByNoteId = useVoiceRecordingMap(notes);
 
   const handleEmptyTrash = async () => {
     setIsConfirmEmptyOpen(false);
@@ -73,6 +75,7 @@ export function TrashWorkspace() {
           checklistItemsByNoteId={checklistItemsByNoteId}
           labelsByNoteId={labelsByNoteId}
           attachmentsByNoteId={attachmentsByNoteId}
+          voiceRecordingsByNoteId={voiceRecordingsByNoteId}
         />
       )}
 

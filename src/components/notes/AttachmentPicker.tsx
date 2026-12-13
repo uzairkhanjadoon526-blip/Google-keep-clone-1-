@@ -2,7 +2,6 @@
 
 import React, { useCallback, useRef, useState } from 'react';
 import { Image, Plus, X } from 'lucide-react';
-import { createAttachment } from '@/lib/db/repositories/attachmentRepository';
 import { cn } from '@/lib/utils/cn';
 
 const ACCEPTED_IMAGE_TYPES = 'image/jpeg,image/png,image/webp,image/gif';
@@ -59,20 +58,12 @@ export function AttachmentPicker({
   const handleAttach = useCallback(async () => {
     if (!selectedFile) return;
     try {
-      if (noteId) {
-        await createAttachment({ noteId, file: selectedFile });
-        onFileSelect?.(
-          selectedFile,
-          previewUrl ?? URL.createObjectURL(selectedFile.slice(0, selectedFile.size, selectedFile.type))
-        );
-      } else {
-        onFileSelect?.(selectedFile, previewUrl ?? '');
-      }
+      onFileSelect?.(selectedFile, previewUrl ?? '');
       handleRemove();
     } catch {
       handleRemove();
     }
-  }, [selectedFile, noteId, previewUrl, onFileSelect, handleRemove]);
+  }, [selectedFile, previewUrl, onFileSelect, handleRemove]);
 
   return (
     <div className={cn('flex flex-col gap-2', className)}>

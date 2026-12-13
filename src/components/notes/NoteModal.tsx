@@ -6,10 +6,12 @@ import {
   Archive,
   ArchiveRestore,
   Check,
+  Mic,
   MoreVertical,
   Palette,
   Pin,
   PinOff,
+  Play,
   Plus,
   RotateCcw,
   Tag,
@@ -22,6 +24,7 @@ import { LabelPickerPopover } from '@/components/labels/LabelPickerPopover';
 import { AppearancePicker } from '@/components/notes/AppearancePicker';
 import { AttachmentPicker } from '@/components/notes/AttachmentPicker';
 import { AutoGrowTextarea } from '@/components/notes/AutoGrowTextarea';
+import { VoiceRecorder } from '@/components/notes/VoiceRecorder';
 import { LinkifiedText } from '@/components/notes/LinkifiedText';
 import { NoteBackgroundLayer } from '@/components/notes/NoteBackgroundLayer';
 import { ReminderPicker } from '@/components/notes/ReminderPicker';
@@ -66,6 +69,12 @@ import {
   getAttachmentsByNoteId,
   getBlob,
 } from '@/lib/db/repositories/attachmentRepository';
+import {
+  createVoiceRecording,
+  deleteVoiceRecording,
+  getAudioBlob,
+  getVoiceRecordingsByNoteId,
+} from '@/lib/db/repositories/voiceRecordingRepository';
 import {
   getNoteById,
   updateNoteAppearance,
@@ -115,6 +124,13 @@ export function NoteModal() {
     if (typeof window === 'undefined' || !activeNoteId) return [];
     return getAttachmentsByNoteId(activeNoteId);
   }, [activeNoteId]);
+
+  const voiceRecordings = useLiveQuery(async () => {
+    if (typeof window === 'undefined' || !activeNoteId) return [];
+    return getVoiceRecordingsByNoteId(activeNoteId);
+  }, [activeNoteId]);
+
+  const [audioPlaybackUrl, setAudioPlaybackUrl] = useState<string | null>(null);
 
   const [title, setTitle] = useState('');
   const [content, setContent] = useState('');
@@ -321,6 +337,39 @@ export function NoteModal() {
   const handleDeleteAttachment = async (attachmentId: string) => {
     if (!note) return;
     await deleteAttachment(attachmentId);
+  };
+
+  const handleAttachVoice = async (file: File, durationSeconds: number) => {
+    if (!note) return;
+    await flushSave();
+    try {
+      await createVoiceRecording({
+        noteId: note.id,
+        file,
+        durationSeconds,
+      });
+    } catch {
+      // Error surfaced by createVoiceRecording
+    }
+  };
+
+  const handleDeleteVoiceRecording = async (recordingId: string) => {
+    if (!note) return;
+    await deleteVoiceRecording(recordingId);
+  };
+
+  const handlePlayVoiceRecording = async (blobId: string) => {
+    const blob = await getAudioBlob(blobId);
+    if (!blob) return;
+    const url = URL.createObjectURL(blob);
+    setAudioPlaybackUrl(url);
+  };
+
+  const handleStopVoicePlayback = () => {
+    if (audioPlaybackUrl) {
+      URL.revokeObjectURL(audioPlaybackUrl);
+    }
+    setAudioPlaybackUrl(null);
   };
 
   const handleOpenImagePreview = (blobId: string, fileName: string) => {
@@ -543,6 +592,13 @@ export function NoteModal() {
               />
             )}
 
+            {!note.is_trashed && (
+              <VoiceRecorder
+                onRecordingComplete={handleAttachVoice}
+                className="mt-3"
+              />
+            )}
+
             {(attachments ?? []).length > 0 ? (
               <div className="mt-3 flex flex-wrap gap-2">
                 {(attachments ?? []).map((attachment) => (
@@ -583,6 +639,45 @@ export function NoteModal() {
                       aria-label={`Delete ${attachment.file_name}`}
                     >
                       <X className="h-3 w-3" />
+                    </button>
+                  </div>
+                ))}
+              </div>
+            ) : null}
+
+            {(voiceRecordings ?? []).length > 0 ? (
+              <div className="mt-3 flex flex-wrap gap-2">
+                {(voiceRecordings ?? []).map((recording) => (
+                  <div
+                    key={recording.id}
+                    className="flex items-center gap-2 rounded-md border border-keep-border bg-keep-elevated p-2"
+                  >
+                    <Mic className="h-4 w-4 shrink-0 text-keep-text-secondary" />
+                    <div className="flex-1 min-w-0">
+                      <span className="text-xs truncate text-keep-text block">
+                        {recording.file_name}
+                      </span>
+                      <span className="text-[10px] text-keep-text-muted">
+                        {Math.round(recording.duration_seconds)}s
+                      </span>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => void handlePlayVoiceRecording(recording.local_blob_id)}
+                      className="rounded p-1 text-blue-600 hover:bg-blue-500/10 dark:text-blue-400 dark:hover:bg-blue-500/10 focus-visible:outline-none"
+                      aria-label={`Play ${recording.file_name}`}
+                    >
+                      <Play className="h-4 w-4" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        void handleDeleteVoiceRecording(recording.id);
+                      }}
+                      className="rounded-md bg-transparent px-2 py-1 text-xs text-keep-text-secondary transition-colors hover:bg-keep-hover hover:text-keep-text"
+                    >
+                      <X className="h-3.5 w-3.5" />
                     </button>
                   </div>
                 ))}
@@ -838,6 +933,32 @@ export function NoteModal() {
             src={imagePreviewUrl}
             alt={imagePreviewName ?? ''}
             className="max-h-[70dvh] max-w-[80dvw] rounded-lg object-contain"
+          />
+        </div>
+      ) : null}
+
+      {audioPlaybackUrl ? (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Audio playback"
+          onPointerDown={(e) => {
+            if (e.target === e.currentTarget) void handleStopVoicePlayback();
+          }}
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4"
+        >
+          <button
+            type="button"
+            onClick={handleStopVoicePlayback}
+            className="absolute top-4 right-4 z-10 rounded-full bg-white/20 px-2 py-1 text-white hover:bg-white/30 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
+          >
+            <X className="h-4 w-4" />
+          </button>
+          <audio
+            src={audioPlaybackUrl}
+            autoPlay
+            controls
+            className="w-full max-w-[400px]"
           />
         </div>
       ) : null}

@@ -9,6 +9,7 @@ import type {
   Reminder,
   SyncMetaEntry,
   SyncOutboxEntry,
+  VoiceRecording,
 } from '@/types/domain';
 
 export const LOCAL_USER_ID = 'local';
@@ -20,6 +21,7 @@ class KeepDatabase extends Dexie {
   note_labels!: Table<NoteLabel, [string, string]>;
   reminders!: Table<Reminder, string>;
   attachments!: Table<Attachment, string>;
+  voice_recordings!: Table<VoiceRecording, string>;
   sync_outbox!: Table<SyncOutboxEntry, number>;
   sync_meta!: Table<SyncMetaEntry, string>;
   local_blobs!: Table<LocalBlobEntry, string>;
@@ -68,6 +70,24 @@ class KeepDatabase extends Dexie {
         'id, note_id, user_id, scheduled_at, is_completed, notified_at, updated_at, deleted_at, [note_id+scheduled_at]',
       attachments:
         'id, note_id, user_id, file_type, uploaded, created_at, updated_at, deleted_at, [note_id+created_at]',
+      sync_outbox: '++id, table_name, record_id, created_at',
+      sync_meta: 'key',
+      local_blobs: 'id, uploaded',
+    });
+
+    this.version(5).stores({
+      notes:
+        'id, user_id, type, is_pinned, is_archived, is_trashed, reminder_at, sort_order, updated_at, deleted_at',
+      checklist_items:
+        'id, note_id, user_id, is_checked, sort_order, updated_at, deleted_at, [note_id+sort_order]',
+      labels: 'id, user_id, name, updated_at, deleted_at',
+      note_labels: '[note_id+label_id], note_id, label_id, user_id, deleted_at',
+      reminders:
+        'id, note_id, user_id, scheduled_at, is_completed, notified_at, updated_at, deleted_at, [note_id+scheduled_at]',
+      attachments:
+        'id, note_id, user_id, file_type, uploaded, created_at, updated_at, deleted_at, [note_id+created_at]',
+      voice_recordings:
+        'id, note_id, user_id, mime_type, uploaded, created_at, updated_at, deleted_at, [note_id+created_at]',
       sync_outbox: '++id, table_name, record_id, created_at',
       sync_meta: 'key',
       local_blobs: 'id, uploaded',

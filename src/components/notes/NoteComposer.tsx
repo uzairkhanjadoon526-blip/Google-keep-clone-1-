@@ -2,7 +2,7 @@
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { CheckSquare, FileText, Palette, Pin, PinOff, Plus, Tag, X } from 'lucide-react';
+import { CheckSquare, FileText, Mic, Palette, Pin, PinOff, Plus, Tag, X } from 'lucide-react';
 import { ChecklistEditor } from '@/components/checklists/ChecklistEditor';
 import type { EditableChecklistItem } from '@/components/checklists/ChecklistRow';
 import { LabelChipList } from '@/components/labels/LabelChipList';
@@ -12,12 +12,14 @@ import { AutoGrowTextarea } from '@/components/notes/AutoGrowTextarea';
 import { AttachmentPicker } from '@/components/notes/AttachmentPicker';
 import { NoteBackgroundLayer } from '@/components/notes/NoteBackgroundLayer';
 import { ReminderPicker } from '@/components/notes/ReminderPicker';
+import { VoiceRecorder } from '@/components/notes/VoiceRecorder';
 import { IconButton } from '@/components/ui/IconButton';
 import { getNoteColorCssVar, type NoteColorKey } from '@/lib/constants/colors';
 import { createId } from '@/lib/db/dexie';
 import { createChecklistNote } from '@/lib/db/repositories/checklistRepository';
 import { createLabel, listLabels } from '@/lib/db/repositories/labelRepository';
 import { createAttachment } from '@/lib/db/repositories/attachmentRepository';
+import { createVoiceRecording } from '@/lib/db/repositories/voiceRecordingRepository';
 import { createReminder } from '@/lib/db/repositories/reminderRepository';
 import { createTextNote } from '@/lib/db/repositories/noteRepository';
 import { cn } from '@/lib/utils/cn';
@@ -54,6 +56,10 @@ export function NoteComposer({
     file: File;
     previewUrl: string;
   }[]>([]);
+  const [pendingVoiceRecording, setPendingVoiceRecording] = useState<{
+    file: File;
+    durationSeconds: number;
+  } | null>(null);
 
   const [isAppearanceOpen, setIsAppearanceOpen] = useState(false);
   const [paletteAnchor, setPaletteAnchor] = useState<HTMLButtonElement | null>(null);
@@ -105,6 +111,7 @@ export function NoteComposer({
     isPinned: false,
     labelIds: defaultLabelIds,
     pendingAttachments: [] as { file: File; previewUrl: string }[],
+    pendingVoiceRecording: null as { file: File; durationSeconds: number } | null,
   });
 
   useEffect(() => {
@@ -119,6 +126,7 @@ export function NoteComposer({
       isPinned,
       labelIds,
       pendingAttachments,
+      pendingVoiceRecording,
     };
   }, [
     mode,
@@ -131,6 +139,7 @@ export function NoteComposer({
     isPinned,
     labelIds,
     pendingAttachments,
+    pendingVoiceRecording,
   ]);
 
   const commitAndCollapse = useCallback(async () => {
@@ -150,6 +159,7 @@ export function NoteComposer({
     setIsPinned(false);
     setLabelIds(defaultLabelsKey ? defaultLabelsKey.split(',') : []);
     setPendingAttachments([]);
+    setPendingVoiceRecording(null);
 
     if (isSaving) return;
 
@@ -178,6 +188,13 @@ export function NoteComposer({
         for (const pending of snapshot.pendingAttachments) {
           await createAttachment({ noteId: note.id, file: pending.file });
         }
+        if (snapshot.pendingVoiceRecording) {
+          await createVoiceRecording({
+            noteId: note.id,
+            file: snapshot.pendingVoiceRecording.file,
+            durationSeconds: snapshot.pendingVoiceRecording.durationSeconds,
+          });
+        }
       } finally {
         setIsSaving(false);
       }
@@ -203,6 +220,13 @@ export function NoteComposer({
       }
       for (const pending of snapshot.pendingAttachments) {
         await createAttachment({ noteId: note.id, file: pending.file });
+      }
+      if (snapshot.pendingVoiceRecording) {
+        await createVoiceRecording({
+          noteId: note.id,
+          file: snapshot.pendingVoiceRecording.file,
+          durationSeconds: snapshot.pendingVoiceRecording.durationSeconds,
+        });
       }
     } finally {
       setIsSaving(false);
@@ -438,6 +462,16 @@ export function NoteComposer({
               className="mt-3"
             />
 
+            <VoiceRecorder
+              onRecordingComplete={(file, durationSeconds) => {
+                setPendingVoiceRecording({
+                  file,
+                  durationSeconds,
+                });
+              }}
+              className="mt-3"
+            />
+
             {pendingAttachments.length > 0 ? (
               <div className="mt-2 flex flex-wrap gap-2">
                 {pendingAttachments.map((attachment, index) => (
@@ -467,6 +501,27 @@ export function NoteComposer({
                     </button>
                   </div>
                 ))}
+              </div>
+            ) : null}
+
+            {pendingVoiceRecording ? (
+              <div className="mt-2 flex items-center gap-2 rounded-md border border-keep-border bg-keep-elevated p-2">
+                <Mic className="h-4 w-4 shrink-0 text-keep-text-secondary" />
+                <span className="text-xs text-keep-text truncate">
+                  {pendingVoiceRecording.file.name}
+                </span>
+                <span className="text-xs text-keep-text-muted ml-1">
+                  ({Math.round(pendingVoiceRecording.durationSeconds)}s)
+                </span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setPendingVoiceRecording(null);
+                  }}
+                  className="rounded-md bg-transparent px-2 py-1 text-xs text-keep-text-secondary transition-colors hover:bg-keep-hover hover:text-keep-text"
+                >
+                  <X className="h-3.5 w-3.5" />
+                </button>
               </div>
             ) : null}
 

@@ -9,6 +9,7 @@ import { SectionedNoteGrid } from '@/components/notes/SectionedNoteGrid';
 import { useChecklistMap } from '@/features/notes/useChecklistMap';
 import { useNoteLabelsMap } from '@/features/notes/useNoteLabelsMap';
 import { useAttachmentMap } from '@/features/notes/useAttachmentMap';
+import { useVoiceRecordingMap } from '@/features/notes/useVoiceRecordingMap';
 import { NOTE_COLORS, type NoteColorKey } from '@/lib/constants/colors';
 import { listLabels } from '@/lib/db/repositories/labelRepository';
 import { listSearchableNotes } from '@/lib/db/repositories/noteRepository';
@@ -52,6 +53,7 @@ export function SearchWorkspace() {
   const checklistItemsByNoteId = useChecklistMap(allNotes);
   const labelsByNoteId = useNoteLabelsMap(allNotes);
   const attachmentsByNoteId = useAttachmentMap(allNotes);
+  const voiceRecordingsByNoteId = useVoiceRecordingMap(allNotes);
 
   const trimmedQuery = searchQuery.trim().toLowerCase();
   const hasActiveFilter = Boolean(
@@ -280,6 +282,7 @@ export function SearchWorkspace() {
               checklistItemsByNoteId={checklistItemsByNoteId}
               labelsByNoteId={labelsByNoteId}
               attachmentsByNoteId={attachmentsByNoteId}
+              voiceRecordingsByNoteId={voiceRecordingsByNoteId}
               showArchiveSection
             />
           )}

@@ -11,6 +11,7 @@ import {
   Clock,
   Copy,
   GripVertical,
+  Mic,
   Palette,
   Pin,
   PinOff,
@@ -45,7 +46,7 @@ import { updateNoteAppearance } from '@/lib/db/repositories/noteRepository';
 import { getBlob } from '@/lib/db/repositories/attachmentRepository';
 import { useUIStore } from '@/stores/uiStore';
 import { cn } from '@/lib/utils/cn';
-import type { Attachment, ChecklistItem, Label, Note } from '@/types/domain';
+import type { Attachment, ChecklistItem, Label, Note, VoiceRecording } from '@/types/domain';
 
 const MAX_CARD_CHECKLIST_ITEMS = 8;
 const LONG_PRESS_MS = 480;
@@ -55,6 +56,7 @@ interface NoteCardProps {
   checklistItems?: ChecklistItem[];
   labels?: Label[];
   attachments?: Attachment[];
+  voiceRecordings?: VoiceRecording[];
   sortable?: boolean;
   index?: number;
 }
@@ -67,6 +69,7 @@ export function NoteCard({
   checklistItems = [],
   labels = [],
   attachments = [],
+  voiceRecordings = [],
   sortable = false,
 }: NoteCardProps) {
   const openNoteModal = useUIStore((s) => s.openNoteModal);
@@ -372,6 +375,25 @@ export function NoteCard({
                     title={attachment.file_name}
                   >
                     {attachment.file_name}
+                  </span>
+                </div>
+              ))}
+            </div>
+          ) : null}
+
+          {voiceRecordings.length > 0 && !note.is_trashed ? (
+            <div className="mt-2 flex flex-wrap gap-1.5">
+              {voiceRecordings.map((recording) => (
+                <div
+                  key={recording.id}
+                  className="flex items-center gap-1 rounded-full border border-keep-border bg-keep-elevated px-2.5 py-0.5"
+                >
+                  <Mic className="h-3 w-3 shrink-0 text-keep-text-secondary" />
+                  <span className="text-[10px] text-keep-text-secondary truncate max-w-[120px]">
+                    {recording.file_name}
+                  </span>
+                  <span className="text-[10px] text-keep-text-muted ml-1">
+                    {Math.round(recording.duration_seconds)}s
                   </span>
                 </div>
               ))}

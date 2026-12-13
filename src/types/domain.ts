@@ -87,6 +87,7 @@ export type SyncTableName =
   | 'note_labels'
   | 'reminders'
   | 'attachments'
+  | 'voice_recordings'
   | 'local_blobs';
 
 export type SyncOperation = 'upsert' | 'delete';
@@ -123,6 +124,21 @@ export interface Attachment {
   file_size: number;
   local_blob_id: string;
   thumbnail_blob_id: string | null;
+  uploaded: boolean;
+  created_at: string;
+  updated_at: string;
+  deleted_at: string | null;
+}
+
+export interface VoiceRecording {
+  id: string;
+  note_id: string;
+  user_id: string;
+  file_name: string;
+  mime_type: string;
+  file_size: number;
+  local_blob_id: string;
+  duration_seconds: number;
   uploaded: boolean;
   created_at: string;
   updated_at: string;

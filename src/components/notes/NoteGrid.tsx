@@ -20,13 +20,14 @@ import {
 import { NoteCard } from '@/components/notes/NoteCard';
 import { useUIStore } from '@/stores/uiStore';
 import { reorderNotes } from '@/lib/db/repositories/noteRepository';
-import type { Attachment, ChecklistItem, Label, Note } from '@/types/domain';
+import type { Attachment, ChecklistItem, Label, Note, VoiceRecording } from '@/types/domain';
 
 interface NoteGridProps {
   notes: Note[];
   checklistItemsByNoteId?: Record<string, ChecklistItem[]>;
   labelsByNoteId?: Record<string, Label[]>;
   attachmentsByNoteId?: Record<string, Attachment[]>;
+  voiceRecordingsByNoteId?: Record<string, VoiceRecording[]>;
   isSortable?: boolean;
 }
 
@@ -39,6 +40,7 @@ export function NoteGrid({
   checklistItemsByNoteId = {},
   labelsByNoteId = {},
   attachmentsByNoteId = {},
+  voiceRecordingsByNoteId = {},
   isSortable = false,
 }: NoteGridProps) {
   const viewMode = useUIStore((s) => s.viewMode);
@@ -76,6 +78,7 @@ export function NoteGrid({
       checklistItems={checklistItemsByNoteId[note.id]}
       labels={labelsByNoteId[note.id]}
       attachments={attachmentsByNoteId?.[note.id]}
+      voiceRecordings={voiceRecordingsByNoteId?.[note.id]}
       sortable={canSort}
     />
   );
