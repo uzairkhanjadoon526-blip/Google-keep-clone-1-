@@ -133,7 +133,7 @@ export function SearchWorkspace() {
       {!isFiltering ? (
         <div className="mx-auto max-w-[700px] space-y-6">
           {/* Types Filter Card */}
-          <section className="overflow-hidden rounded-xl border border-keep-border bg-keep-elevated shadow-keep-card">
+          <section className="overflow-hidden rounded-xl border border-keep-border bg-keep-elevated">
             <h2 className="px-4 pb-2 pt-3 text-xs font-medium uppercase tracking-wider text-keep-text-secondary">
               Types
             </h2>
@@ -154,7 +154,7 @@ export function SearchWorkspace() {
 
           {/* Labels Filter Card */}
           {(allLabels ?? []).length > 0 ? (
-            <section className="overflow-hidden rounded-xl border border-keep-border bg-keep-elevated shadow-keep-card">
+            <section className="overflow-hidden rounded-xl border border-keep-border bg-keep-elevated">
               <h2 className="px-4 pb-2 pt-3 text-xs font-medium uppercase tracking-wider text-keep-text-secondary">
                 Labels
               </h2>
@@ -176,7 +176,7 @@ export function SearchWorkspace() {
 
           {/* Colors Filter Card */}
           {usedColors.length > 0 ? (
-            <section className="overflow-hidden rounded-xl border border-keep-border bg-keep-elevated shadow-keep-card">
+            <section className="overflow-hidden rounded-xl border border-keep-border bg-keep-elevated">
               <h2 className="px-4 pb-2 pt-3 text-xs font-medium uppercase tracking-wider text-keep-text-secondary">
                 Colors
               </h2>

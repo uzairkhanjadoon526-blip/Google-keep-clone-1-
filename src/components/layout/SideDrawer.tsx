@@ -158,7 +158,7 @@ export function SideDrawer() {
             className="fixed inset-0 bg-black/40 transition-opacity"
             onClick={() => setMobileDrawerOpen(false)}
           />
-          <aside className="relative z-10 flex h-full w-[280px] flex-col overflow-y-auto bg-keep-bg pt-4 shadow-keep-elevated">
+          <aside className="relative z-10 flex h-full w-[280px] flex-col overflow-y-auto border-r border-keep-border bg-keep-bg pt-4">
             <div className="mb-3 flex items-center gap-2.5 px-6">
               <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-keep-accent">
                 <Lightbulb className="h-4 w-4 text-keep-accent-fg" />

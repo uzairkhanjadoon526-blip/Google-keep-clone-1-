@@ -44,9 +44,9 @@ export function ShortcutsModal() {
       onPointerDown={(e) => {
         if (e.target === e.currentTarget) close();
       }}
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 backdrop-blur-[1px]"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
     >
-      <div className="w-full max-w-[420px] rounded-xl border border-keep-border bg-keep-elevated p-5 shadow-keep-elevated">
+      <div className="w-full max-w-[420px] rounded-xl border border-keep-border bg-keep-elevated p-5">
         <div className="mb-4 flex items-center justify-between">
           <h2 className="text-base font-medium text-keep-text">Keyboard shortcuts</h2>
           <IconButton label="Close shortcuts" size="sm" onClick={close}>

@@ -23,7 +23,7 @@ export function MobileBottomBar() {
           href="/?compose=note"
           aria-label="Create note"
           title="Create note"
-          className="pointer-events-auto flex h-14 w-14 items-center justify-center rounded-2xl border border-keep-border bg-keep-elevated text-keep-text shadow-keep-fab transition-transform active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-keep-accent"
+          className="pointer-events-auto flex h-14 w-14 items-center justify-center rounded-2xl border border-keep-border bg-keep-elevated text-keep-text transition-transform active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-keep-accent"
         >
           <Plus className="h-7 w-7 text-keep-accent" strokeWidth={2.5} />
         </Link>
@@ -32,7 +32,7 @@ export function MobileBottomBar() {
       {/* Bottom Action Bar */}
       <nav
         aria-label="Quick note actions"
-        className="flex h-14 items-center gap-1 border-t border-keep-border bg-keep-elevated/95 px-2 backdrop-blur-sm"
+        className="flex h-14 items-center gap-1 border-t border-keep-border bg-keep-elevated px-2"
       >
         {QUICK_ACTIONS.map(({ href, label, icon: Icon }) => (
           <Link

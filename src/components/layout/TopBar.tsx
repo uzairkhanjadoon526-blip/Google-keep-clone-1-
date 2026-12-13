@@ -122,7 +122,7 @@ export function TopBar() {
         >
           {isHome ? (
             <span
-              className="flex h-9 w-9 items-center justify-center rounded-lg bg-keep-accent shadow-sm"
+              className="flex h-9 w-9 items-center justify-center rounded-lg bg-keep-accent"
               aria-hidden="true"
             >
               <svg viewBox="0 0 24 24" className="h-5 w-5 fill-keep-accent-fg">
@@ -140,8 +140,8 @@ export function TopBar() {
       <div className="flex flex-1 justify-start md:max-w-[720px]">
         <div
           className={cn(
-            'flex h-12 w-full items-center gap-1 rounded-lg border border-transparent bg-keep-search px-2 transition-all',
-            isSearchFocused && 'border-keep-border/60 bg-keep-search-focus shadow-keep-card'
+            'flex h-12 w-full items-center gap-1 rounded-lg border border-transparent bg-keep-search px-2 transition-colors',
+            isSearchFocused && 'border-keep-border bg-keep-search-focus'
           )}
         >
           <IconButton

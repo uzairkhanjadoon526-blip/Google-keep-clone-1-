@@ -119,7 +119,7 @@ export function ChecklistRow({
       className={cn(
         'group flex items-start gap-1.5 rounded py-1 pr-1 transition-colors',
         item.indent_level === 1 && 'pl-6',
-        isDragging && 'z-10 bg-keep-elevated opacity-90 shadow-keep-card'
+        isDragging && 'z-10 border border-keep-border bg-keep-elevated opacity-90'
       )}
     >
       {/* Drag Handle */}

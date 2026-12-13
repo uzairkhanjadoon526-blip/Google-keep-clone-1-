@@ -128,7 +128,7 @@ export function SelectionBar() {
       <div
         role="region"
         aria-label="Bulk actions for selected notes"
-        className="sticky top-0 z-30 flex h-16 w-full items-center justify-between gap-2 border-b border-keep-border bg-keep-elevated px-2 shadow-keep-card sm:px-6"
+        className="sticky top-0 z-30 flex h-16 w-full items-center justify-between gap-2 border-b border-keep-border bg-keep-elevated px-2 sm:px-6"
       >
         <div className="flex items-center gap-2 sm:gap-4">
           <IconButton label="Clear selection" size="lg" onClick={clearSelection}>

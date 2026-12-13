@@ -46,13 +46,6 @@ export function NoteBackgroundLayer({ background }: NoteBackgroundLayerProps) {
       aria-hidden="true"
       className="pointer-events-none absolute inset-0 overflow-hidden rounded-[inherit] select-none"
     >
-      {/* Soft diagonal wash */}
-      <div
-        className={cn(
-          'absolute -bottom-8 -right-8 h-36 w-36 rounded-full bg-current opacity-[0.07]',
-          entry.tintClass
-        )}
-      />
       <Icon
         className={cn(
           'absolute bottom-2 right-3 h-24 w-24 stroke-[1.25] transition-transform',

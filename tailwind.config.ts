@@ -26,11 +26,6 @@ const config: Config = {
           'accent-fg': 'var(--keep-accent-fg)',
         },
       },
-      boxShadow: {
-        'keep-card': '0 1px 2px 0 rgba(60,64,67,0.3), 0 1px 3px 1px rgba(60,64,67,0.15)',
-        'keep-elevated': '0 1px 3px 0 rgba(60,64,67,0.3), 0 4px 8px 3px rgba(60,64,67,0.15)',
-        'keep-fab': '0 3px 5px -1px rgba(0,0,0,0.2), 0 6px 10px 0 rgba(0,0,0,0.14), 0 1px 18px 0 rgba(0,0,0,0.12)',
-      },
       fontFamily: {
         sans: [
           'Roboto',

@@ -130,7 +130,7 @@ export function AppearancePicker({
       style={{ top: coords.top, left: coords.left, width: POPOVER_WIDTH }}
       onClick={(e) => e.stopPropagation()}
       onPointerDown={(e) => e.stopPropagation()}
-      className="fixed z-50 rounded-xl border border-keep-border bg-keep-elevated p-3 shadow-keep-elevated"
+      className="fixed z-50 rounded-xl border border-keep-border bg-keep-elevated p-3"
     >
       {/* 12 Adaptive Colors */}
       <div className="mb-2.5 flex flex-wrap gap-1.5">
@@ -147,7 +147,7 @@ export function AppearancePicker({
               className={cn(
                 'relative flex h-7 w-7 items-center justify-center rounded-full border transition-transform hover:scale-110 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-keep-accent',
                 isSelected
-                  ? 'border-purple-600 ring-2 ring-purple-600/30 dark:border-purple-400'
+                  ? 'border-2 border-purple-600 dark:border-purple-400'
                   : 'border-keep-border'
               )}
             >
@@ -176,7 +176,7 @@ export function AppearancePicker({
           className={cn(
             'relative flex h-8 w-8 items-center justify-center rounded-full border bg-keep-bg text-keep-text-secondary transition-transform hover:scale-105 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-keep-accent',
             !selectedBackground
-              ? 'border-purple-600 ring-2 ring-purple-600/30 dark:border-purple-400'
+              ? 'border-2 border-purple-600 dark:border-purple-400'
               : 'border-keep-border'
           )}
         >
@@ -196,7 +196,7 @@ export function AppearancePicker({
               className={cn(
                 'relative flex h-8 w-8 items-center justify-center rounded-full border bg-keep-search transition-transform hover:scale-105 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-keep-accent',
                 isSelected
-                  ? 'border-purple-600 ring-2 ring-purple-600/30 dark:border-purple-400'
+                  ? 'border-2 border-purple-600 dark:border-purple-400'
                   : 'border-keep-border'
               )}
             >

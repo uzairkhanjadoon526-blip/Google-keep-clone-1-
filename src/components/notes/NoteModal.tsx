@@ -283,7 +283,7 @@ export function NoteModal() {
         role="dialog"
         aria-modal="true"
         aria-label={title ? `Edit note ${title}` : 'Edit note'}
-        className="fixed inset-0 z-40 flex items-center justify-center bg-black/50 p-4 backdrop-blur-[1px]"
+        className="fixed inset-0 z-40 flex items-center justify-center bg-black/50 p-4"
         onPointerDown={(e) => {
           if (e.target === e.currentTarget) {
             void handleClose();
@@ -293,7 +293,7 @@ export function NoteModal() {
         <div
           style={{ backgroundColor: getNoteColorCssVar(note.color) }}
           className={cn(
-            'relative flex max-h-[85dvh] w-full max-w-[600px] flex-col overflow-hidden rounded-xl border shadow-keep-elevated transition-colors',
+            'relative flex max-h-[85dvh] w-full max-w-[600px] flex-col overflow-hidden rounded-xl border transition-colors',
             note.color === 'default'
               ? 'border-keep-border'
               : 'border-transparent dark:border-white/10'
@@ -501,7 +501,7 @@ export function NoteModal() {
                 {isMoreOpen ? (
                   <div
                     role="menu"
-                    className="absolute bottom-10 left-0 z-50 min-w-[190px] rounded-lg border border-keep-border bg-keep-elevated py-1.5 shadow-keep-elevated"
+                    className="absolute bottom-10 left-0 z-50 min-w-[190px] rounded-lg border border-keep-border bg-keep-elevated py-1.5"
                   >
                     <button
                       type="button"

@@ -35,7 +35,7 @@ export function ToastBar() {
     <div
       role="status"
       aria-live="polite"
-      className="fixed bottom-20 left-4 right-4 z-50 flex max-w-[400px] items-center justify-between gap-4 rounded-lg bg-[#323232] px-4 py-3 text-sm text-[#e8eaed] shadow-keep-elevated sm:right-auto md:bottom-6 md:left-6"
+      className="fixed bottom-20 left-4 right-4 z-50 flex max-w-[400px] items-center justify-between gap-4 rounded-lg bg-[#323232] px-4 py-3 text-sm text-[#e8eaed] sm:right-auto md:bottom-6 md:left-6"
     >
       <span className="truncate">{toast.message}</span>
 

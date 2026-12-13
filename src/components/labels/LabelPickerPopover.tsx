@@ -134,7 +134,7 @@ export function LabelPickerPopover({
       style={{ top: coords.top, left: coords.left, width: POPOVER_WIDTH }}
       onClick={(e) => e.stopPropagation()}
       onPointerDown={(e) => e.stopPropagation()}
-      className="fixed z-50 rounded-xl border border-keep-border bg-keep-elevated py-2.5 shadow-keep-elevated"
+      className="fixed z-50 rounded-xl border border-keep-border bg-keep-elevated py-2.5"
     >
       <p className="px-3 pb-2 text-sm font-medium text-keep-text">Label note</p>
 

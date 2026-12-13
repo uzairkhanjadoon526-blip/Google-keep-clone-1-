@@ -170,9 +170,9 @@ export function EditLabelsModal() {
         onPointerDown={(e) => {
           if (e.target === e.currentTarget) closeModal();
         }}
-        className="fixed inset-0 z-40 flex items-center justify-center bg-black/50 p-4 backdrop-blur-[1px]"
+        className="fixed inset-0 z-40 flex items-center justify-center bg-black/50 p-4"
       >
-        <div className="flex max-h-[80dvh] w-full max-w-[320px] flex-col rounded-xl border border-keep-border bg-keep-elevated shadow-keep-elevated">
+        <div className="flex max-h-[80dvh] w-full max-w-[320px] flex-col rounded-xl border border-keep-border bg-keep-elevated">
           <div className="px-4 pb-2 pt-4">
             <h2 className="text-base font-medium text-keep-text">Edit labels</h2>
 

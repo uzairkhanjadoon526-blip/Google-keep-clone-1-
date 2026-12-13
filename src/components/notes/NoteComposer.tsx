@@ -307,7 +307,7 @@ export function NoteComposer({
   return (
     <div ref={containerRef} className="mx-auto mb-8 w-full max-w-[600px]">
       {!isExpanded ? (
-        <div className="flex h-12 w-full items-center justify-between rounded-lg border border-keep-border bg-keep-elevated pl-4 pr-2 shadow-keep-card transition-shadow hover:shadow-keep-elevated">
+        <div className="flex h-12 w-full items-center justify-between rounded-lg border border-keep-border bg-keep-elevated pl-4 pr-2">
           <button
             type="button"
             onClick={() => handleExpand('text')}
@@ -328,7 +328,7 @@ export function NoteComposer({
         <div
           style={{ backgroundColor: getNoteColorCssVar(color) }}
           className={cn(
-            'relative overflow-hidden rounded-lg border px-4 pb-2 pt-3 shadow-keep-elevated transition-colors',
+            'relative overflow-hidden rounded-lg border px-4 pb-2 pt-3 transition-colors',
             color === 'default'
               ? 'border-keep-border'
               : 'border-transparent dark:border-white/10'

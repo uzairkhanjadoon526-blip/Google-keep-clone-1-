@@ -151,13 +151,13 @@ export function NoteCard({
         onPointerMove={clearLongPress}
         style={{ backgroundColor: getNoteColorCssVar(note.color) }}
         className={cn(
-          'group relative flex w-full cursor-pointer flex-col rounded-lg border px-4 pb-2 pt-3 text-left transition-shadow',
+          'group relative flex w-full cursor-pointer flex-col rounded-lg border px-4 pb-2 pt-3 text-left transition-colors',
           isSelected
-            ? 'border-keep-text ring-2 ring-keep-text'
+            ? 'border-2 border-keep-text'
             : note.color === 'default'
               ? 'border-keep-border'
               : 'border-transparent dark:border-white/10',
-          'hover:shadow-keep-card focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-keep-accent'
+          'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-keep-accent'
         )}
       >
         {/* Top-left Selection Checkmark */}
@@ -170,7 +170,7 @@ export function NoteCard({
             toggleNoteSelection(note.id);
           }}
           className={cn(
-            'absolute -left-2 -top-2 z-20 flex h-6 w-6 items-center justify-center rounded-full border shadow-sm transition-opacity',
+            'absolute -left-2 -top-2 z-20 flex h-6 w-6 items-center justify-center rounded-full border transition-opacity',
             'focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-keep-accent',
             isSelected
               ? 'border-keep-text bg-keep-text text-keep-bg opacity-100'
