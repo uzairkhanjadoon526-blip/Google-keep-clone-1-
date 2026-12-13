@@ -42,9 +42,10 @@ import {
   detachLabelFromNotes,
 } from '@/lib/db/repositories/labelRepository';
 import { updateNoteAppearance } from '@/lib/db/repositories/noteRepository';
+import { getBlob } from '@/lib/db/repositories/attachmentRepository';
 import { useUIStore } from '@/stores/uiStore';
 import { cn } from '@/lib/utils/cn';
-import type { ChecklistItem, Label, Note } from '@/types/domain';
+import type { Attachment, ChecklistItem, Label, Note } from '@/types/domain';
 
 const MAX_CARD_CHECKLIST_ITEMS = 8;
 const LONG_PRESS_MS = 480;
@@ -53,6 +54,7 @@ interface NoteCardProps {
   note: Note;
   checklistItems?: ChecklistItem[];
   labels?: Label[];
+  attachments?: Attachment[];
   sortable?: boolean;
   index?: number;
 }
@@ -64,6 +66,7 @@ export function NoteCard({
   note,
   checklistItems = [],
   labels = [],
+  attachments = [],
   sortable = false,
 }: NoteCardProps) {
   const openNoteModal = useUIStore((s) => s.openNoteModal);
@@ -345,6 +348,35 @@ export function NoteCard({
             onRemove={(labelId) => void detachLabelFromNotes([note.id], labelId)}
             className="mt-2.5"
           />
+
+          {attachments.length > 0 && !note.is_trashed ? (
+            <div className="mt-2 flex flex-wrap gap-1.5">
+              {attachments.map((attachment) => (
+                <div key={attachment.id} className="relative">
+                  <img
+                    src=""
+                    alt={attachment.file_name}
+                    className="h-12 w-12 rounded object-cover"
+                    loading="lazy"
+                    style={{ backgroundColor: '#e5e7eb' }}
+                    onError={(e) => {
+                      void getBlob(attachment.local_blob_id).then((blob) => {
+                        if (blob) {
+                          (e.target as HTMLImageElement).src = URL.createObjectURL(blob);
+                        }
+                      });
+                    }}
+                  />
+                  <span
+                    className="absolute bottom-0 left-0 right-0 bg-black/60 text-white text-[10px] px-1 py-0.5 rounded-b-md truncate"
+                    title={attachment.file_name}
+                  >
+                    {attachment.file_name}
+                  </span>
+                </div>
+              ))}
+            </div>
+          ) : null}
 
           {/* Card Footer Actions */}
           <div

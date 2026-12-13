@@ -1,5 +1,6 @@
 import Dexie, { type Table } from 'dexie';
 import type {
+  Attachment,
   ChecklistItem,
   Label,
   LocalBlobEntry,
@@ -18,6 +19,7 @@ class KeepDatabase extends Dexie {
   labels!: Table<Label, string>;
   note_labels!: Table<NoteLabel, [string, string]>;
   reminders!: Table<Reminder, string>;
+  attachments!: Table<Attachment, string>;
   sync_outbox!: Table<SyncOutboxEntry, number>;
   sync_meta!: Table<SyncMetaEntry, string>;
   local_blobs!: Table<LocalBlobEntry, string>;
@@ -64,6 +66,8 @@ class KeepDatabase extends Dexie {
       note_labels: '[note_id+label_id], note_id, label_id, user_id, deleted_at',
       reminders:
         'id, note_id, user_id, scheduled_at, is_completed, notified_at, updated_at, deleted_at, [note_id+scheduled_at]',
+      attachments:
+        'id, note_id, user_id, file_type, uploaded, created_at, updated_at, deleted_at, [note_id+created_at]',
       sync_outbox: '++id, table_name, record_id, created_at',
       sync_meta: 'key',
       local_blobs: 'id, uploaded',

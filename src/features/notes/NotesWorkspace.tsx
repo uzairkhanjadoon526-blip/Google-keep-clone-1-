@@ -10,6 +10,7 @@ import { NoteModal } from '@/components/notes/NoteModal';
 import { SectionedNoteGrid } from '@/components/notes/SectionedNoteGrid';
 import { useChecklistMap } from '@/features/notes/useChecklistMap';
 import { useNoteLabelsMap } from '@/features/notes/useNoteLabelsMap';
+import { useAttachmentMap } from '@/features/notes/useAttachmentMap';
 import { listActiveNotes } from '@/lib/db/repositories/noteRepository';
 
 /**
@@ -29,6 +30,7 @@ export function NotesWorkspace() {
 
   const checklistItemsByNoteId = useChecklistMap(notes);
   const labelsByNoteId = useNoteLabelsMap(notes);
+  const attachmentsByNoteId = useAttachmentMap(notes);
 
   const handleExpandHandled = useCallback(() => {
     router.replace('/', { scroll: false });
@@ -50,6 +52,7 @@ export function NotesWorkspace() {
           notes={notes}
           checklistItemsByNoteId={checklistItemsByNoteId}
           labelsByNoteId={labelsByNoteId}
+          attachmentsByNoteId={attachmentsByNoteId}
           isSortable
         />
       )}

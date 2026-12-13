@@ -8,6 +8,7 @@ import { NoteGrid } from '@/components/notes/NoteGrid';
 import { NoteModal } from '@/components/notes/NoteModal';
 import { useChecklistMap } from '@/features/notes/useChecklistMap';
 import { useNoteLabelsMap } from '@/features/notes/useNoteLabelsMap';
+import { useAttachmentMap } from '@/features/notes/useAttachmentMap';
 import { listArchivedNotes } from '@/lib/db/repositories/noteRepository';
 
 /**
@@ -21,6 +22,7 @@ export function ArchiveWorkspace() {
 
   const checklistItemsByNoteId = useChecklistMap(notes);
   const labelsByNoteId = useNoteLabelsMap(notes);
+  const attachmentsByNoteId = useAttachmentMap(notes);
 
   if (notes === undefined) {
     return <div className="py-16 text-center text-sm text-keep-text-muted">Loading archive...</div>;
@@ -35,6 +37,7 @@ export function ArchiveWorkspace() {
           notes={notes}
           checklistItemsByNoteId={checklistItemsByNoteId}
           labelsByNoteId={labelsByNoteId}
+          attachmentsByNoteId={attachmentsByNoteId}
         />
       )}
       <NoteModal />

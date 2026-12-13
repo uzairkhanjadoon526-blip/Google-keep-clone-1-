@@ -86,7 +86,8 @@ export type SyncTableName =
   | 'labels'
   | 'note_labels'
   | 'reminders'
-  | 'attachments';
+  | 'attachments'
+  | 'local_blobs';
 
 export type SyncOperation = 'upsert' | 'delete';
 
@@ -111,4 +112,19 @@ export interface LocalBlobEntry {
   mime_type: string;
   blob: Blob;
   uploaded: boolean;
+}
+
+export interface Attachment {
+  id: string;
+  note_id: string;
+  user_id: string;
+  file_type: string;
+  file_name: string;
+  file_size: number;
+  local_blob_id: string;
+  thumbnail_blob_id: string | null;
+  uploaded: boolean;
+  created_at: string;
+  updated_at: string;
+  deleted_at: string | null;
 }

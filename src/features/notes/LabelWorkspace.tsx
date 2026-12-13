@@ -9,6 +9,7 @@ import { NoteModal } from '@/components/notes/NoteModal';
 import { SectionedNoteGrid } from '@/components/notes/SectionedNoteGrid';
 import { useChecklistMap } from '@/features/notes/useChecklistMap';
 import { useNoteLabelsMap } from '@/features/notes/useNoteLabelsMap';
+import { useAttachmentMap } from '@/features/notes/useAttachmentMap';
 import { getLabelById, listNotesForLabel } from '@/lib/db/repositories/labelRepository';
 
 interface LabelWorkspaceProps {
@@ -30,6 +31,7 @@ export function LabelWorkspace({ labelId }: LabelWorkspaceProps) {
 
   const checklistItemsByNoteId = useChecklistMap(data?.notes);
   const labelsByNoteId = useNoteLabelsMap(data?.notes);
+  const attachmentsByNoteId = useAttachmentMap(data?.notes);
 
   if (data === undefined) {
     return <div className="py-16 text-center text-sm text-keep-text-muted">Loading label...</div>;
@@ -59,6 +61,7 @@ export function LabelWorkspace({ labelId }: LabelWorkspaceProps) {
           notes={data.notes}
           checklistItemsByNoteId={checklistItemsByNoteId}
           labelsByNoteId={labelsByNoteId}
+          attachmentsByNoteId={attachmentsByNoteId}
           showArchiveSection
         />
       )}

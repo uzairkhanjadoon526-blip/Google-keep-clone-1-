@@ -2,13 +2,14 @@
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { CheckSquare, FileText, Palette, Pin, PinOff, Plus, Tag } from 'lucide-react';
+import { CheckSquare, FileText, Palette, Pin, PinOff, Plus, Tag, X } from 'lucide-react';
 import { ChecklistEditor } from '@/components/checklists/ChecklistEditor';
 import type { EditableChecklistItem } from '@/components/checklists/ChecklistRow';
 import { LabelChipList } from '@/components/labels/LabelChipList';
 import { LabelPickerPopover } from '@/components/labels/LabelPickerPopover';
 import { AppearancePicker } from '@/components/notes/AppearancePicker';
 import { AutoGrowTextarea } from '@/components/notes/AutoGrowTextarea';
+import { AttachmentPicker } from '@/components/notes/AttachmentPicker';
 import { NoteBackgroundLayer } from '@/components/notes/NoteBackgroundLayer';
 import { ReminderPicker } from '@/components/notes/ReminderPicker';
 import { IconButton } from '@/components/ui/IconButton';
@@ -16,6 +17,7 @@ import { getNoteColorCssVar, type NoteColorKey } from '@/lib/constants/colors';
 import { createId } from '@/lib/db/dexie';
 import { createChecklistNote } from '@/lib/db/repositories/checklistRepository';
 import { createLabel, listLabels } from '@/lib/db/repositories/labelRepository';
+import { createAttachment } from '@/lib/db/repositories/attachmentRepository';
 import { createReminder } from '@/lib/db/repositories/reminderRepository';
 import { createTextNote } from '@/lib/db/repositories/noteRepository';
 import { cn } from '@/lib/utils/cn';
@@ -48,6 +50,10 @@ export function NoteComposer({
   const [reminderAt, setReminderAt] = useState<string | null>(null);
   const [isPinned, setIsPinned] = useState(false);
   const [labelIds, setLabelIds] = useState<string[]>(defaultLabelIds);
+  const [pendingAttachments, setPendingAttachments] = useState<{
+    file: File;
+    previewUrl: string;
+  }[]>([]);
 
   const [isAppearanceOpen, setIsAppearanceOpen] = useState(false);
   const [paletteAnchor, setPaletteAnchor] = useState<HTMLButtonElement | null>(null);
@@ -98,6 +104,7 @@ export function NoteComposer({
     reminderAt: null as string | null,
     isPinned: false,
     labelIds: defaultLabelIds,
+    pendingAttachments: [] as { file: File; previewUrl: string }[],
   });
 
   useEffect(() => {
@@ -111,8 +118,20 @@ export function NoteComposer({
       reminderAt,
       isPinned,
       labelIds,
+      pendingAttachments,
     };
-  }, [mode, title, content, items, color, background, reminderAt, isPinned, labelIds]);
+  }, [
+    mode,
+    title,
+    content,
+    items,
+    color,
+    background,
+    reminderAt,
+    isPinned,
+    labelIds,
+    pendingAttachments,
+  ]);
 
   const commitAndCollapse = useCallback(async () => {
     const snapshot = draftRef.current;
@@ -130,6 +149,7 @@ export function NoteComposer({
     setReminderAt(null);
     setIsPinned(false);
     setLabelIds(defaultLabelsKey ? defaultLabelsKey.split(',') : []);
+    setPendingAttachments([]);
 
     if (isSaving) return;
 
@@ -155,6 +175,9 @@ export function NoteComposer({
         if (snapshot.reminderAt) {
           await createReminder(note.id, snapshot.reminderAt);
         }
+        for (const pending of snapshot.pendingAttachments) {
+          await createAttachment({ noteId: note.id, file: pending.file });
+        }
       } finally {
         setIsSaving(false);
       }
@@ -177,6 +200,9 @@ export function NoteComposer({
       });
       if (snapshot.reminderAt) {
         await createReminder(note.id, snapshot.reminderAt);
+      }
+      for (const pending of snapshot.pendingAttachments) {
+        await createAttachment({ noteId: note.id, file: pending.file });
       }
     } finally {
       setIsSaving(false);
@@ -401,6 +427,48 @@ export function NoteComposer({
               onRemove={(id) => setLabelIds((prev) => prev.filter((item) => item !== id))}
               className="mt-3"
             />
+
+            <AttachmentPicker
+              onFileSelect={(file, previewUrl) => {
+                setPendingAttachments((prev) => [
+                  ...prev,
+                  { file, previewUrl },
+                ]);
+              }}
+              className="mt-3"
+            />
+
+            {pendingAttachments.length > 0 ? (
+              <div className="mt-2 flex flex-wrap gap-2">
+                {pendingAttachments.map((attachment, index) => (
+                  <div
+                    key={attachment.file.name + index}
+                    className="flex items-center gap-2 rounded-md border border-keep-border bg-keep-elevated p-2"
+                  >
+                    <img
+                      src={attachment.previewUrl}
+                      alt={attachment.file.name}
+                      className="h-8 w-8 rounded object-cover"
+                    />
+                    <span className="text-xs truncate text-keep-text">
+                      {attachment.file.name}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        URL.revokeObjectURL(attachment.previewUrl);
+                        setPendingAttachments((prev) =>
+                          prev.filter((_, i) => i !== index)
+                        );
+                      }}
+                      className="rounded-md bg-transparent px-2 py-1 text-xs text-keep-text-secondary transition-colors hover:bg-keep-hover hover:text-keep-text"
+                    >
+                      <X className="h-3.5 w-3.5" />
+                    </button>
+                  </div>
+                ))}
+              </div>
+            ) : null}
 
             <ReminderPicker
               reminderAt={reminderAt}

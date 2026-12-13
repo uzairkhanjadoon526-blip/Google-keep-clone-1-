@@ -2,12 +2,13 @@
 
 import React, { useMemo } from 'react';
 import { NoteGrid } from '@/components/notes/NoteGrid';
-import type { ChecklistItem, Label, Note } from '@/types/domain';
+import type { Attachment, ChecklistItem, Label, Note } from '@/types/domain';
 
 interface SectionedNoteGridProps {
   notes: Note[];
   checklistItemsByNoteId?: Record<string, ChecklistItem[]>;
   labelsByNoteId?: Record<string, Label[]>;
+  attachmentsByNoteId?: Record<string, Attachment[]>;
   showArchiveSection?: boolean;
   isSortable?: boolean;
 }
@@ -20,6 +21,7 @@ export function SectionedNoteGrid({
   notes,
   checklistItemsByNoteId = {},
   labelsByNoteId = {},
+  attachmentsByNoteId = {},
   showArchiveSection = false,
   isSortable = false,
 }: SectionedNoteGridProps) {
@@ -46,6 +48,7 @@ export function SectionedNoteGrid({
             notes={pinnedNotes}
             checklistItemsByNoteId={checklistItemsByNoteId}
             labelsByNoteId={labelsByNoteId}
+            attachmentsByNoteId={attachmentsByNoteId}
           />
         </section>
       ) : null}
@@ -61,6 +64,7 @@ export function SectionedNoteGrid({
             notes={otherNotes}
             checklistItemsByNoteId={checklistItemsByNoteId}
             labelsByNoteId={labelsByNoteId}
+            attachmentsByNoteId={attachmentsByNoteId}
             isSortable={isSortable}
           />
         </section>
@@ -75,6 +79,7 @@ export function SectionedNoteGrid({
             notes={archivedNotes}
             checklistItemsByNoteId={checklistItemsByNoteId}
             labelsByNoteId={labelsByNoteId}
+            attachmentsByNoteId={attachmentsByNoteId}
           />
         </section>
       ) : null}

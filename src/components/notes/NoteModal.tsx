@@ -14,11 +14,13 @@ import {
   RotateCcw,
   Tag,
   Trash2,
+  X,
 } from 'lucide-react';
 import { ChecklistEditor } from '@/components/checklists/ChecklistEditor';
 import { LabelChipList } from '@/components/labels/LabelChipList';
 import { LabelPickerPopover } from '@/components/labels/LabelPickerPopover';
 import { AppearancePicker } from '@/components/notes/AppearancePicker';
+import { AttachmentPicker } from '@/components/notes/AttachmentPicker';
 import { AutoGrowTextarea } from '@/components/notes/AutoGrowTextarea';
 import { LinkifiedText } from '@/components/notes/LinkifiedText';
 import { NoteBackgroundLayer } from '@/components/notes/NoteBackgroundLayer';
@@ -58,6 +60,12 @@ import {
   getReminderByNoteId,
   updateReminder,
 } from '@/lib/db/repositories/reminderRepository';
+import {
+  createAttachment,
+  deleteAttachment,
+  getAttachmentsByNoteId,
+  getBlob,
+} from '@/lib/db/repositories/attachmentRepository';
 import {
   getNoteById,
   updateNoteAppearance,
@@ -103,6 +111,11 @@ export function NoteModal() {
     return getReminderByNoteId(activeNoteId);
   }, [activeNoteId]);
 
+  const attachments = useLiveQuery(async () => {
+    if (typeof window === 'undefined' || !activeNoteId) return [];
+    return getAttachmentsByNoteId(activeNoteId);
+  }, [activeNoteId]);
+
   const [title, setTitle] = useState('');
   const [content, setContent] = useState('');
   const [isMoreOpen, setIsMoreOpen] = useState(false);
@@ -112,6 +125,8 @@ export function NoteModal() {
   const [labelAnchor, setLabelAnchor] = useState<HTMLButtonElement | null>(null);
   const [isConfirmDeleteOpen, setIsConfirmDeleteOpen] = useState(false);
   const [isConfirmReminderDeleteOpen, setIsConfirmReminderDeleteOpen] = useState(false);
+  const [imagePreviewUrl, setImagePreviewUrl] = useState<string | null>(null);
+  const [imagePreviewName, setImagePreviewName] = useState<string | null>(null);
 
   const loadedNoteKeyRef = useRef<string | null>(null);
   const draftRef = useRef({ id: '', title: '', content: '' });
@@ -290,6 +305,42 @@ export function NoteModal() {
     if (!reminder) return;
     setIsConfirmReminderDeleteOpen(false);
     await deleteReminder(reminder.id);
+  };
+
+  const handleAttachImage = async (file: File, previewUrl: string) => {
+    if (!note) return;
+    await flushSave();
+    try {
+      await createAttachment({ noteId: note.id, file });
+      if (previewUrl) URL.revokeObjectURL(previewUrl);
+    } catch {
+      // Error surfaced by createAttachment
+    }
+  };
+
+  const handleDeleteAttachment = async (attachmentId: string) => {
+    if (!note) return;
+    await deleteAttachment(attachmentId);
+  };
+
+  const handleOpenImagePreview = (blobId: string, fileName: string) => {
+    setImagePreviewName(fileName);
+    const img = document.createElement('img');
+    img.src = URL.createObjectURL(new Blob([], { type: 'image/jpeg' }));
+    // We'll load the blob via getBlob in the effect below
+    void getBlob(blobId).then((blob) => {
+      if (blob) {
+        setImagePreviewUrl(URL.createObjectURL(blob));
+      }
+    });
+  };
+
+  const handleCloseImagePreview = () => {
+    if (imagePreviewUrl) {
+      URL.revokeObjectURL(imagePreviewUrl);
+    }
+    setImagePreviewUrl(null);
+    setImagePreviewName(null);
   };
 
   const handleArchiveToggle = async () => {
@@ -481,6 +532,60 @@ export function NoteModal() {
                 <span className="text-xs text-keep-text-secondary">
                   Reminder: {formatReminderTime(reminder.scheduled_at)}
                 </span>
+              </div>
+            ) : null}
+
+            {!note.is_trashed && (
+              <AttachmentPicker
+                noteId={note.id}
+                onFileSelect={handleAttachImage}
+                className="mt-3"
+              />
+            )}
+
+            {(attachments ?? []).length > 0 ? (
+              <div className="mt-3 flex flex-wrap gap-2">
+                {(attachments ?? []).map((attachment) => (
+                  <div
+                    key={attachment.id}
+                    className="relative flex items-center gap-2 rounded-md border border-keep-border bg-keep-elevated p-2"
+                  >
+                    <button
+                      type="button"
+                      onClick={() => void handleOpenImagePreview(attachment.local_blob_id, attachment.file_name)}
+                      className="relative group"
+                    >
+                      <img
+                        src=""
+                        alt={attachment.file_name}
+                        className="h-8 w-8 rounded object-cover group-hover:opacity-70"
+                        loading="lazy"
+                        style={{ backgroundColor: '#e5e7eb' }}
+                        onError={(e) => {
+                          void getBlob(attachment.local_blob_id).then((blob) => {
+                            if (blob) {
+                              (e.target as HTMLImageElement).src = URL.createObjectURL(blob);
+                            }
+                          });
+                        }}
+                      />
+                      <div className="absolute bottom-0 left-0 right-0 bg-black/60 text-white text-[10px] px-1 py-0.5 rounded-b-md truncate">
+                        {attachment.file_name}
+                      </div>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        void handleDeleteAttachment(attachment.id);
+                      }}
+                      className="absolute -top-1 -right-1 rounded-md bg-red-500/90 px-1 py-0.5 text-[10px] text-white hover:bg-red-600"
+                      aria-label={`Delete ${attachment.file_name}`}
+                    >
+                      <X className="h-3 w-3" />
+                    </button>
+                  </div>
+                ))}
               </div>
             ) : null}
 
@@ -711,6 +816,31 @@ export function NoteModal() {
         onCancel={() => setIsConfirmReminderDeleteOpen(false)}
         onConfirm={handleDeleteReminder}
       />
+
+      {imagePreviewUrl ? (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label={`Image preview: ${imagePreviewName}`}
+          onPointerDown={(e) => {
+            if (e.target === e.currentTarget) void handleCloseImagePreview();
+          }}
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4"
+        >
+          <button
+            type="button"
+            onClick={handleCloseImagePreview}
+            className="absolute top-4 right-4 z-10 rounded-full bg-white/20 px-2 py-1 text-white hover:bg-white/30 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
+          >
+            <X className="h-4 w-4" />
+          </button>
+          <img
+            src={imagePreviewUrl}
+            alt={imagePreviewName ?? ''}
+            className="max-h-[70dvh] max-w-[80dvw] rounded-lg object-contain"
+          />
+        </div>
+      ) : null}
     </>
   );
 }
