@@ -9,16 +9,19 @@ interface SectionedNoteGridProps {
   checklistItemsByNoteId?: Record<string, ChecklistItem[]>;
   labelsByNoteId?: Record<string, Label[]>;
   showArchiveSection?: boolean;
+  isSortable?: boolean;
 }
 
 /**
  * Renders notes grouped into Pinned, Others, and optional Archive sections matching Google Keep.
+ * Drag-and-drop reordering is enabled only on the "Others" section when `isSortable` is true.
  */
 export function SectionedNoteGrid({
   notes,
   checklistItemsByNoteId = {},
   labelsByNoteId = {},
   showArchiveSection = false,
+  isSortable = false,
 }: SectionedNoteGridProps) {
   const { pinnedNotes, otherNotes, archivedNotes } = useMemo(() => {
     const active = showArchiveSection ? notes.filter((n) => !n.is_archived) : notes;
@@ -58,6 +61,7 @@ export function SectionedNoteGrid({
             notes={otherNotes}
             checklistItemsByNoteId={checklistItemsByNoteId}
             labelsByNoteId={labelsByNoteId}
+            isSortable={isSortable}
           />
         </section>
       ) : null}

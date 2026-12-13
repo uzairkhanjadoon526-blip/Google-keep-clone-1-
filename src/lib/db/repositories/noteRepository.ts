@@ -431,6 +431,37 @@ export async function bulkUpdateNoteAppearance(
 }
 
 /**
+ * Persists a reordered sequence of note IDs with clean spaced `sort_order` values.
+ * Only active (non-trashed, non-archived, non-deleted) notes can be reordered.
+ * Pinned notes remain pinned at the top regardless of position.
+ */
+export async function reorderNotes(ids: string[]): Promise<void> {
+  if (ids.length === 0) return;
+
+  await db.transaction('rw', db.notes, db.sync_outbox, async () => {
+    const timestamp = nowIso();
+    let orderCounter = 0;
+    for (const id of ids) {
+      const existing = await db.notes.get(id);
+      if (!existing || existing.deleted_at || existing.is_trashed || existing.is_archived)
+        continue;
+
+      const nextSortOrder = orderCounter * NOTE_SORT_STEP;
+      if (existing.sort_order !== nextSortOrder) {
+        const updated: Note = {
+          ...existing,
+          sort_order: nextSortOrder,
+          updated_at: timestamp,
+        };
+        await db.notes.put(updated);
+        await enqueueOutbox('notes', id, 'upsert', { ...updated });
+      }
+      orderCounter++;
+    }
+  });
+}
+
+/**
  * Queries active (non-archived, non-trashed, non-deleted) notes ordered by `sort_order`.
  */
 export async function listActiveNotes(): Promise<Note[]> {

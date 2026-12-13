@@ -1,6 +1,8 @@
 'use client';
 
-import React, { useRef, useState } from 'react';
+import React, { useCallback, useRef, useState } from 'react';
+import { CSS } from '@dnd-kit/utilities';
+import { useSortable } from '@dnd-kit/sortable';
 import {
   Archive,
   ArchiveRestore,
@@ -8,6 +10,7 @@ import {
   CheckSquare,
   Clock,
   Copy,
+  GripVertical,
   Palette,
   Pin,
   PinOff,
@@ -50,6 +53,8 @@ interface NoteCardProps {
   note: Note;
   checklistItems?: ChecklistItem[];
   labels?: Label[];
+  sortable?: boolean;
+  index?: number;
 }
 
 /**
@@ -59,6 +64,7 @@ export function NoteCard({
   note,
   checklistItems = [],
   labels = [],
+  sortable = false,
 }: NoteCardProps) {
   const openNoteModal = useUIStore((s) => s.openNoteModal);
   const selectedNoteIds = useUIStore((s) => s.selectedNoteIds);
@@ -72,6 +78,23 @@ export function NoteCard({
 
   const longPressTimerRef = useRef<number | null>(null);
   const suppressClickRef = useRef(false);
+
+  const {
+    attributes,
+    listeners,
+    setNodeRef,
+    transform,
+    transition,
+    isDragging,
+  } = useSortable({
+    id: note.id,
+    disabled: !sortable || sortable && selectedNoteIds.length > 0,
+  });
+
+  const cardStyle: React.CSSProperties = {
+    transform: CSS.Transform.toString(transform),
+    transition,
+  };
 
   const isSelected = selectedNoteIds.includes(note.id);
   const isSelectionMode = selectedNoteIds.length > 0;
@@ -94,15 +117,19 @@ export function NoteCard({
     }
   };
 
-  const handlePointerDown = (e: React.PointerEvent<HTMLElement>) => {
-    if (e.pointerType !== 'touch') return;
-    suppressClickRef.current = false;
-    clearLongPress();
-    longPressTimerRef.current = window.setTimeout(() => {
-      suppressClickRef.current = true;
-      toggleNoteSelection(note.id);
-    }, LONG_PRESS_MS);
-  };
+  const handlePointerDown = useCallback(
+    (e: React.PointerEvent<HTMLElement>) => {
+      if (sortable) return; // let dnd-kit handle dragging
+      if (e.pointerType !== 'touch') return;
+      suppressClickRef.current = false;
+      clearLongPress();
+      longPressTimerRef.current = window.setTimeout(() => {
+        suppressClickRef.current = true;
+        toggleNoteSelection(note.id);
+      }, LONG_PRESS_MS);
+    },
+    [sortable, toggleNoteSelection, note.id]
+  );
 
   const handleCardClick = () => {
     if (suppressClickRef.current) {
@@ -142,8 +169,9 @@ export function NoteCard({
   return (
     <>
       <article
-        role="button"
-        tabIndex={0}
+        ref={setNodeRef}
+        {...attributes}
+        {...listeners}
         aria-label={hasTitle ? `Open note ${note.title}` : 'Open note'}
         onClick={handleCardClick}
         onKeyDown={handleCardKeyDown}
@@ -151,7 +179,10 @@ export function NoteCard({
         onPointerUp={clearLongPress}
         onPointerCancel={clearLongPress}
         onPointerMove={clearLongPress}
-        style={{ backgroundColor: getNoteColorCssVar(note.color) }}
+        style={{
+          backgroundColor: getNoteColorCssVar(note.color),
+          ...cardStyle,
+        }}
         className={cn(
           'group relative flex w-full cursor-pointer flex-col rounded-lg border px-4 pb-2 pt-3 text-left transition-colors',
           isSelected
@@ -159,6 +190,7 @@ export function NoteCard({
             : note.color === 'default'
               ? 'border-keep-border'
               : 'border-transparent dark:border-white/10',
+          isDragging && 'opacity-75 border-keep-text',
           'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-keep-accent'
         )}
       >
@@ -216,6 +248,16 @@ export function NoteCard({
         ) : null}
 
         <NoteBackgroundLayer background={note.background} />
+
+        {/* Drag handle (visible when sortable) */}
+        {sortable && !note.is_trashed ? (
+          <div
+            className="absolute left-1.5 top-1.5 z-20 opacity-0 group-hover:opacity-100 transition-opacity"
+            aria-label="Drag to reorder"
+          >
+            <GripVertical className="h-4 w-4 text-keep-text-secondary" />
+          </div>
+        ) : null}
 
         <div className="relative z-10 flex flex-col">
           {hasTitle ? (

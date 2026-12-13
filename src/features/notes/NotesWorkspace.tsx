@@ -50,6 +50,7 @@ export function NotesWorkspace() {
           notes={notes}
           checklistItemsByNoteId={checklistItemsByNoteId}
           labelsByNoteId={labelsByNoteId}
+          isSortable
         />
       )}
 
