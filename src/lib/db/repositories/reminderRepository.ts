@@ -62,6 +62,7 @@ export async function getReminderByNoteId(
   const reminders = await db.reminders
     .where('note_id')
     .equals(noteId)
+    .filter((r) => r.user_id === LOCAL_USER_ID)
     .toArray();
   const active = reminders.filter(
     (r) => !r.deleted_at && !r.is_completed
@@ -80,7 +81,7 @@ export async function updateReminder(
 
   await db.transaction('rw', db.notes, db.reminders, db.sync_outbox, async () => {
     const existing = await db.reminders.get(reminderId);
-    if (!existing || existing.deleted_at) return;
+    if (!existing || existing.deleted_at || existing.user_id !== LOCAL_USER_ID) return;
 
     const nextScheduled =
       patch.scheduled_at !== undefined ? patch.scheduled_at : existing.scheduled_at;
@@ -117,7 +118,7 @@ export async function updateReminder(
 export async function deleteReminder(reminderId: string): Promise<void> {
   await db.transaction('rw', db.notes, db.reminders, db.sync_outbox, async () => {
     const existing = await db.reminders.get(reminderId);
-    if (!existing || existing.deleted_at) return;
+    if (!existing || existing.deleted_at || existing.user_id !== LOCAL_USER_ID) return;
 
     const timestamp = nowIso();
     const deleted: Reminder = {
@@ -153,7 +154,13 @@ export async function deleteReminder(reminderId: string): Promise<void> {
 export async function markNotified(reminderId: string): Promise<void> {
   await db.transaction('rw', db.reminders, db.sync_outbox, async () => {
     const existing = await db.reminders.get(reminderId);
-    if (!existing || existing.deleted_at || existing.notified_at) return;
+    if (
+      !existing ||
+      existing.deleted_at ||
+      existing.notified_at ||
+      existing.user_id !== LOCAL_USER_ID
+    )
+      return;
 
     const timestamp = nowIso();
     const updated: Reminder = {
@@ -178,7 +185,10 @@ export async function completeReminder(reminderId: string): Promise<void> {
  * Lists all active reminders ordered by `scheduled_at` ascending.
  */
 export async function listReminders(): Promise<Reminder[]> {
-  const reminders = await db.reminders.toArray();
+  const reminders = await db.reminders
+    .where('user_id')
+    .equals(LOCAL_USER_ID)
+    .toArray();
   return reminders
     .filter((r) => !r.deleted_at)
     .sort((a, b) => a.scheduled_at.localeCompare(b.scheduled_at));
@@ -189,7 +199,10 @@ export async function listReminders(): Promise<Reminder[]> {
  */
 export async function listUpcomingReminders(): Promise<Reminder[]> {
   const now = new Date().toISOString();
-  const reminders = await db.reminders.toArray();
+  const reminders = await db.reminders
+    .where('user_id')
+    .equals(LOCAL_USER_ID)
+    .toArray();
   return reminders
     .filter(
       (r) =>
@@ -205,7 +218,10 @@ export async function listUpcomingReminders(): Promise<Reminder[]> {
  */
 export async function listPastReminders(): Promise<Reminder[]> {
   const now = new Date().toISOString();
-  const reminders = await db.reminders.toArray();
+  const reminders = await db.reminders
+    .where('user_id')
+    .equals(LOCAL_USER_ID)
+    .toArray();
   return reminders
     .filter(
       (r) =>
@@ -222,7 +238,10 @@ export async function listPastReminders(): Promise<Reminder[]> {
  */
 export async function listDueForNotification(): Promise<Reminder[]> {
   const now = new Date().toISOString();
-  const reminders = await db.reminders.toArray();
+  const reminders = await db.reminders
+    .where('user_id')
+    .equals(LOCAL_USER_ID)
+    .toArray();
   return reminders.filter(
     (r) =>
       !r.deleted_at &&

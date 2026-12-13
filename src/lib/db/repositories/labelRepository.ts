@@ -10,7 +10,10 @@ function noteLabelOutboxId(noteId: string, labelId: string): string {
  * Lists all active (non-deleted) labels sorted alphabetically.
  */
 export async function listLabels(): Promise<Label[]> {
-  const labels = await db.labels.toArray();
+  const labels = await db.labels
+    .where('user_id')
+    .equals(LOCAL_USER_ID)
+    .toArray();
   return labels
     .filter((label) => !label.deleted_at)
     .sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: 'base' }));
@@ -21,7 +24,7 @@ export async function listLabels(): Promise<Label[]> {
  */
 export async function getLabelById(id: string): Promise<Label | undefined> {
   const label = await db.labels.get(id);
-  if (!label || label.deleted_at) return undefined;
+  if (!label || label.deleted_at || label.user_id !== LOCAL_USER_ID) return undefined;
   return label;
 }
 
@@ -71,7 +74,10 @@ export async function renameLabel(
     return { ok: false, error: 'Label name cannot be empty.' };
   }
 
-  const all = await db.labels.toArray();
+  const all = await db.labels
+    .where('user_id')
+    .equals(LOCAL_USER_ID)
+    .toArray();
   const duplicate = all.find(
     (l) => !l.deleted_at && l.id !== id && l.name.toLowerCase() === name.toLowerCase()
   );
@@ -81,7 +87,8 @@ export async function renameLabel(
 
   await db.transaction('rw', db.labels, db.sync_outbox, async () => {
     const existing = await db.labels.get(id);
-    if (!existing || existing.deleted_at || existing.name === name) return;
+    if (!existing || existing.deleted_at || existing.user_id !== LOCAL_USER_ID || existing.name === name)
+      return;
 
     const updated: Label = {
       ...existing,
@@ -101,7 +108,7 @@ export async function renameLabel(
 export async function deleteLabel(id: string): Promise<void> {
   await db.transaction('rw', db.labels, db.note_labels, db.sync_outbox, async () => {
     const existing = await db.labels.get(id);
-    if (!existing || existing.deleted_at) return;
+    if (!existing || existing.deleted_at || existing.user_id !== LOCAL_USER_ID) return;
 
     const timestamp = nowIso();
     const deletedLabel: Label = {
@@ -112,7 +119,11 @@ export async function deleteLabel(id: string): Promise<void> {
     await db.labels.put(deletedLabel);
     await enqueueOutbox('labels', id, 'delete', { ...deletedLabel });
 
-    const edges = await db.note_labels.where('label_id').equals(id).toArray();
+    const edges = await db.note_labels
+      .where('label_id')
+      .equals(id)
+      .filter((edge) => edge.user_id === LOCAL_USER_ID)
+      .toArray();
     for (const edge of edges) {
       if (edge.deleted_at) continue;
       const deletedEdge: NoteLabel = {
@@ -216,7 +227,11 @@ export async function listLabelsByNoteIds(
   if (noteIds.length === 0) return {};
 
   const [edges, labels] = await Promise.all([
-    db.note_labels.where('note_id').anyOf(noteIds).toArray(),
+    db.note_labels
+      .where('note_id')
+      .anyOf(noteIds)
+      .filter((edge) => edge.user_id === LOCAL_USER_ID)
+      .toArray(),
     listLabels(),
   ]);
 
@@ -254,7 +269,12 @@ export async function listNotesForLabel(labelId: string): Promise<Note[]> {
   return notes
     .filter(
       (note): note is Note =>
-        Boolean(note && !note.deleted_at && !note.is_trashed)
+        Boolean(
+          note &&
+          !note.deleted_at &&
+          !note.is_trashed &&
+          note.user_id === LOCAL_USER_ID
+        )
     )
     .sort((a, b) => a.sort_order - b.sort_order);
 }

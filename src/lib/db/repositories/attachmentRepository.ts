@@ -152,6 +152,7 @@ export async function getAttachmentsByNoteId(
   const attachments = await db.attachments
     .where('note_id')
     .equals(noteId)
+    .filter((a) => a.user_id === LOCAL_USER_ID)
     .toArray();
   return attachments
     .filter((a) => !a.deleted_at)
@@ -165,7 +166,12 @@ export async function getAttachmentById(
   id: string
 ): Promise<Attachment | undefined> {
   const attachment = await db.attachments.get(id);
-  if (!attachment || attachment.deleted_at) return undefined;
+  if (
+    !attachment ||
+    attachment.deleted_at ||
+    attachment.user_id !== LOCAL_USER_ID
+  )
+    return undefined;
   return attachment;
 }
 
@@ -189,7 +195,12 @@ export async function deleteAttachment(attachmentId: string): Promise<void> {
     db.sync_outbox,
     async () => {
       const attachment = await db.attachments.get(attachmentId);
-      if (!attachment || attachment.deleted_at) return;
+      if (
+        !attachment ||
+        attachment.deleted_at ||
+        attachment.user_id !== LOCAL_USER_ID
+      )
+        return;
 
       const timestamp = nowIso();
       const deleted: Attachment = {
@@ -221,7 +232,12 @@ export async function markAttachmentUploaded(
 ): Promise<void> {
   await db.transaction('rw', db.attachments, db.local_blobs, async () => {
     const attachment = await db.attachments.get(attachmentId);
-    if (!attachment || attachment.deleted_at) return;
+    if (
+      !attachment ||
+      attachment.deleted_at ||
+      attachment.user_id !== LOCAL_USER_ID
+    )
+      return;
 
     const updated: Attachment = {
       ...attachment,

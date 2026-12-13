@@ -12,7 +12,15 @@ import type {
   VoiceRecording,
 } from '@/types/domain';
 
-export const LOCAL_USER_ID = 'local';
+export let LOCAL_USER_ID = 'local';
+
+/**
+ * Sets the current user ID used for all new local records.
+ * Called after Supabase auth login/signup.
+ */
+export function setCurrentUserId(userId: string): void {
+  LOCAL_USER_ID = userId;
+}
 
 class KeepDatabase extends Dexie {
   notes!: Table<Note, string>;

@@ -20,6 +20,7 @@ import { SelectionBar } from '@/components/layout/SelectionBar';
 import { getLabelById } from '@/lib/db/repositories/labelRepository';
 import { useUIStore } from '@/stores/uiStore';
 import { cn } from '@/lib/utils/cn';
+import { SyncStatus } from '@/components/layout/SyncStatus';
 
 const ROUTE_TITLES: Record<string, string> = {
   '/': 'Keep',
@@ -209,6 +210,8 @@ export function TopBar() {
         >
           <Keyboard className="h-5 w-5" />
         </IconButton>
+
+        <SyncStatus />
 
         <div
           className="ml-1 hidden h-8 w-8 items-center justify-center rounded-full bg-keep-accent/25 text-xs font-semibold text-keep-text sm:flex"

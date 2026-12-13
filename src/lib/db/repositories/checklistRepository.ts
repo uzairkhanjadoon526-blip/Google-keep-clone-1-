@@ -34,7 +34,11 @@ async function touchParentNote(noteId: string, timestamp: string): Promise<void>
  * Lists active checklist items for a single note ordered by `sort_order`.
  */
 export async function listChecklistItems(noteId: string): Promise<ChecklistItem[]> {
-  const items = await db.checklist_items.where('note_id').equals(noteId).toArray();
+  const items = await db.checklist_items
+    .where('note_id')
+    .equals(noteId)
+    .filter((item) => item.user_id === LOCAL_USER_ID)
+    .toArray();
   return items
     .filter((item) => !item.deleted_at)
     .sort((a, b) => a.sort_order - b.sort_order);
@@ -48,7 +52,11 @@ export async function listChecklistItemsByNoteIds(
 ): Promise<Record<string, ChecklistItem[]>> {
   if (noteIds.length === 0) return {};
 
-  const items = await db.checklist_items.where('note_id').anyOf(noteIds).toArray();
+  const items = await db.checklist_items
+    .where('note_id')
+    .anyOf(noteIds)
+    .filter((item) => item.user_id === LOCAL_USER_ID)
+    .toArray();
   const grouped: Record<string, ChecklistItem[]> = {};
 
   for (const item of items) {

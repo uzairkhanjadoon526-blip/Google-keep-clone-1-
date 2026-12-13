@@ -465,7 +465,10 @@ export async function reorderNotes(ids: string[]): Promise<void> {
  * Queries active (non-archived, non-trashed, non-deleted) notes ordered by `sort_order`.
  */
 export async function listActiveNotes(): Promise<Note[]> {
-  const notes = await db.notes.orderBy('sort_order').toArray();
+  const notes = await db.notes
+    .where('user_id')
+    .equals(LOCAL_USER_ID)
+    .toArray();
   return notes.filter((note) => !note.deleted_at && !note.is_trashed && !note.is_archived);
 }
 
@@ -473,7 +476,10 @@ export async function listActiveNotes(): Promise<Note[]> {
  * Queries archived (non-trashed, non-deleted) notes ordered by `sort_order`.
  */
 export async function listArchivedNotes(): Promise<Note[]> {
-  const notes = await db.notes.orderBy('sort_order').toArray();
+  const notes = await db.notes
+    .where('user_id')
+    .equals(LOCAL_USER_ID)
+    .toArray();
   return notes.filter((note) => !note.deleted_at && !note.is_trashed && note.is_archived);
 }
 
@@ -481,7 +487,10 @@ export async function listArchivedNotes(): Promise<Note[]> {
  * Queries all searchable (non-trashed, non-deleted) notes including archived notes.
  */
 export async function listSearchableNotes(): Promise<Note[]> {
-  const notes = await db.notes.orderBy('sort_order').toArray();
+  const notes = await db.notes
+    .where('user_id')
+    .equals(LOCAL_USER_ID)
+    .toArray();
   return notes.filter((note) => !note.deleted_at && !note.is_trashed);
 }
 
@@ -489,7 +498,10 @@ export async function listSearchableNotes(): Promise<Note[]> {
  * Queries trashed (non-deleted) notes ordered by most recently trashed first.
  */
 export async function listTrashedNotes(): Promise<Note[]> {
-  const notes = await db.notes.toArray();
+  const notes = await db.notes
+    .where('user_id')
+    .equals(LOCAL_USER_ID)
+    .toArray();
   return notes
     .filter((note) => !note.deleted_at && note.is_trashed)
     .sort((a, b) => {
@@ -504,7 +516,7 @@ export async function listTrashedNotes(): Promise<Note[]> {
  */
 export async function getNoteById(id: string): Promise<Note | undefined> {
   const note = await db.notes.get(id);
-  if (!note || note.deleted_at) return undefined;
+  if (!note || note.deleted_at || note.user_id !== LOCAL_USER_ID) return undefined;
   return note;
 }
 

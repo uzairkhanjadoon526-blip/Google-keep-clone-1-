@@ -2,13 +2,15 @@
 
 import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
-import { usePathname } from 'next/navigation';
+import { usePathname, useRouter } from 'next/navigation';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { Archive, Bell, Lightbulb, Pencil, Tag, Trash2 } from 'lucide-react';
+import { Archive, Bell, Lightbulb, LogOut, Pencil, Tag, Trash2, User } from 'lucide-react';
 import { listLabels } from '@/lib/db/repositories/labelRepository';
 import { useUIStore } from '@/stores/uiStore';
 import { cn } from '@/lib/utils/cn';
 import type { Label } from '@/types/domain';
+import { signOut, getCurrentUser, onAuthStateChange } from '@/lib/remote/supabase/auth';
+
 
 interface NavItem {
   href: string;
@@ -31,11 +33,13 @@ const SECONDARY_NAV_ITEMS: readonly NavItem[] = [
  */
 export function SideDrawer() {
   const pathname = usePathname();
+  const router = useRouter();
   const isDesktopExpanded = useUIStore((s) => s.isDesktopSidebarExpanded);
   const isMobileOpen = useUIStore((s) => s.isMobileDrawerOpen);
   const setMobileDrawerOpen = useUIStore((s) => s.setMobileDrawerOpen);
   const openEditLabelsModal = useUIStore((s) => s.openEditLabelsModal);
   const [isHoverExpanded, setIsHoverExpanded] = useState(false);
+  const [currentUser, setCurrentUser] = useState<{ id: string; email: string | null } | null>(null);
 
   const labels = useLiveQuery(async () => {
     if (typeof window === 'undefined') return [];
@@ -47,6 +51,29 @@ export function SideDrawer() {
   useEffect(() => {
     setMobileDrawerOpen(false);
   }, [pathname, setMobileDrawerOpen]);
+
+  useEffect(() => {
+    let mounted = true;
+
+    const initAuth = async () => {
+      const user = await getCurrentUser();
+      if (mounted) {
+        setCurrentUser(user);
+      }
+    };
+
+    initAuth();
+
+    const unsubscribe = onAuthStateChange((user) => {
+      if (!mounted) return;
+      setCurrentUser(user);
+    });
+
+    return () => {
+      mounted = false;
+      unsubscribe();
+    };
+  }, []);
 
   useEffect(() => {
     if (!isMobileOpen) return;
@@ -143,6 +170,32 @@ export function SideDrawer() {
           {PRIMARY_NAV_ITEMS.map((item) => renderNavLink(item, isExpanded))}
           {renderLabelLinks(labelList, isExpanded)}
           {SECONDARY_NAV_ITEMS.map((item) => renderNavLink(item, isExpanded))}
+          {currentUser ? (
+            <button
+              type="button"
+              onClick={async () => {
+                await signOut();
+                setCurrentUser(null);
+              }}
+              className={navItemClass(false, isExpanded)}
+            >
+              <LogOut className="h-5 w-5 shrink-0 text-keep-text-secondary group-hover:text-keep-text" />
+              {isExpanded ? (
+                <span className="truncate text-[11px]">Sign out</span>
+              ) : null}
+            </button>
+          ) : (
+            <button
+              type="button"
+              onClick={() => router.push('/auth/sign-in')}
+              className={navItemClass(false, isExpanded)}
+            >
+              <User className="h-5 w-5 shrink-0 text-keep-text-secondary group-hover:text-keep-text" />
+              {isExpanded ? (
+                <span className="truncate text-[11px]">Sign in</span>
+              ) : null}
+            </button>
+          )}
         </nav>
       </aside>
 
@@ -172,6 +225,31 @@ export function SideDrawer() {
               {PRIMARY_NAV_ITEMS.map((item) => renderNavLink(item, true))}
               {renderLabelLinks(labelList, true)}
               {SECONDARY_NAV_ITEMS.map((item) => renderNavLink(item, true))}
+              {currentUser ? (
+                <button
+                  type="button"
+                  onClick={async () => {
+                    await signOut();
+                    setCurrentUser(null);
+                  }}
+                  className={navItemClass(false, true)}
+                >
+                  <LogOut className="h-5 w-5 shrink-0 text-keep-text-secondary" />
+                  <span className="text-[11px]">Sign out</span>
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMobileDrawerOpen(false);
+                    router.push('/auth/sign-in');
+                  }}
+                  className={navItemClass(false, true)}
+                >
+                  <User className="h-5 w-5 shrink-0 text-keep-text-secondary" />
+                  <span className="text-[11px]">Sign in</span>
+                </button>
+              )}
             </nav>
           </aside>
         </div>
