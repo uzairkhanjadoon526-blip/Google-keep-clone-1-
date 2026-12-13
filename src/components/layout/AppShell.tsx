@@ -2,6 +2,7 @@ import React from 'react';
 import { TopBar } from '@/components/layout/TopBar';
 import { SideDrawer } from '@/components/layout/SideDrawer';
 import { MobileBottomBar } from '@/components/layout/MobileBottomBar';
+import { EditLabelsModal } from '@/components/labels/EditLabelsModal';
 import { ToastBar } from '@/components/ui/ToastBar';
 
 /**
@@ -17,6 +18,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           <div className="mx-auto max-w-[1200px]">{children}</div>
         </main>
       </div>
+      <EditLabelsModal />
       <ToastBar />
       <MobileBottomBar />
     </div>

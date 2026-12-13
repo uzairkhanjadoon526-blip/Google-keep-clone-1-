@@ -8,6 +8,7 @@ import { NoteGrid } from '@/components/notes/NoteGrid';
 import { NoteModal } from '@/components/notes/NoteModal';
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
 import { useChecklistMap } from '@/features/notes/useChecklistMap';
+import { useNoteLabelsMap } from '@/features/notes/useNoteLabelsMap';
 import {
   emptyTrash,
   listTrashedNotes,
@@ -31,6 +32,7 @@ export function TrashWorkspace() {
   }, []);
 
   const checklistItemsByNoteId = useChecklistMap(notes);
+  const labelsByNoteId = useNoteLabelsMap(notes);
 
   const handleEmptyTrash = async () => {
     setIsConfirmEmptyOpen(false);
@@ -64,7 +66,11 @@ export function TrashWorkspace() {
       ) : notes.length === 0 ? (
         <EmptyState icon={Trash2} message="No notes in Trash" />
       ) : (
-        <NoteGrid notes={notes} checklistItemsByNoteId={checklistItemsByNoteId} />
+        <NoteGrid
+          notes={notes}
+          checklistItemsByNoteId={checklistItemsByNoteId}
+          labelsByNoteId={labelsByNoteId}
+        />
       )}
 
       <NoteModal />

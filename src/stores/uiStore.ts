@@ -20,6 +20,7 @@ interface UIState {
   searchQuery: string;
   activeNoteId: string | null;
   selectedNoteIds: string[];
+  isEditLabelsOpen: boolean;
   toast: ToastItem | null;
   setTheme: (theme: ThemePreference) => void;
   cycleTheme: () => void;
@@ -33,6 +34,8 @@ interface UIState {
   toggleNoteSelection: (noteId: string) => void;
   selectNotes: (noteIds: string[]) => void;
   clearSelection: () => void;
+  openEditLabelsModal: () => void;
+  closeEditLabelsModal: () => void;
   showToast: (toast: Omit<ToastItem, 'id'>) => void;
   dismissToast: () => void;
 }
@@ -51,6 +54,7 @@ export const useUIStore = create<UIState>((set, get) => ({
   searchQuery: '',
   activeNoteId: null,
   selectedNoteIds: [],
+  isEditLabelsOpen: false,
   toast: null,
 
   setTheme: (theme) => {
@@ -103,6 +107,11 @@ export const useUIStore = create<UIState>((set, get) => ({
   selectNotes: (noteIds) => set({ selectedNoteIds: Array.from(new Set(noteIds)) }),
 
   clearSelection: () => set({ selectedNoteIds: [] }),
+
+  openEditLabelsModal: () =>
+    set({ isEditLabelsOpen: true, isMobileDrawerOpen: false }),
+
+  closeEditLabelsModal: () => set({ isEditLabelsOpen: false }),
 
   showToast: (toast) =>
     set({

@@ -12,8 +12,11 @@ import {
   PinOff,
   RotateCcw,
   Square,
+  Tag,
   Trash2,
 } from 'lucide-react';
+import { LabelChipList } from '@/components/labels/LabelChipList';
+import { LabelPickerPopover } from '@/components/labels/LabelPickerPopover';
 import { AppearancePicker } from '@/components/notes/AppearancePicker';
 import { LinkifiedText } from '@/components/notes/LinkifiedText';
 import { NoteBackgroundLayer } from '@/components/notes/NoteBackgroundLayer';
@@ -29,10 +32,14 @@ import {
 } from '@/features/notes/noteActions';
 import { getNoteColorCssVar } from '@/lib/constants/colors';
 import { updateChecklistItem } from '@/lib/db/repositories/checklistRepository';
+import {
+  attachLabelToNotes,
+  detachLabelFromNotes,
+} from '@/lib/db/repositories/labelRepository';
 import { updateNoteAppearance } from '@/lib/db/repositories/noteRepository';
 import { useUIStore } from '@/stores/uiStore';
 import { cn } from '@/lib/utils/cn';
-import type { ChecklistItem, Note } from '@/types/domain';
+import type { ChecklistItem, Label, Note } from '@/types/domain';
 
 const MAX_CARD_CHECKLIST_ITEMS = 8;
 const LONG_PRESS_MS = 480;
@@ -40,18 +47,25 @@ const LONG_PRESS_MS = 480;
 interface NoteCardProps {
   note: Note;
   checklistItems?: ChecklistItem[];
+  labels?: Label[];
 }
 
 /**
- * Google Keep note card with selection checkmark, pin toggle, archive/trash actions, colors, and checklists.
+ * Google Keep note card with selection checkmark, pin, labels, archive/trash actions, and checklists.
  */
-export function NoteCard({ note, checklistItems = [] }: NoteCardProps) {
+export function NoteCard({
+  note,
+  checklistItems = [],
+  labels = [],
+}: NoteCardProps) {
   const openNoteModal = useUIStore((s) => s.openNoteModal);
   const selectedNoteIds = useUIStore((s) => s.selectedNoteIds);
   const toggleNoteSelection = useUIStore((s) => s.toggleNoteSelection);
 
   const [isAppearanceOpen, setIsAppearanceOpen] = useState(false);
   const [paletteAnchor, setPaletteAnchor] = useState<HTMLButtonElement | null>(null);
+  const [isLabelPickerOpen, setIsLabelPickerOpen] = useState(false);
+  const [labelAnchor, setLabelAnchor] = useState<HTMLButtonElement | null>(null);
   const [isConfirmDeleteOpen, setIsConfirmDeleteOpen] = useState(false);
 
   const longPressTimerRef = useRef<number | null>(null);
@@ -120,6 +134,8 @@ export function NoteCard({ note, checklistItems = [] }: NoteCardProps) {
     if (note.is_trashed) return;
     await updateChecklistItem(item.id, { is_checked: !item.is_checked });
   };
+
+  const isPopoverOpen = isAppearanceOpen || isLabelPickerOpen;
 
   return (
     <>
@@ -267,13 +283,21 @@ export function NoteCard({ note, checklistItems = [] }: NoteCardProps) {
             <p className="text-sm italic text-keep-text-muted">Empty note</p>
           ) : null}
 
+          <LabelChipList
+            labels={labels}
+            maxVisible={3}
+            readOnly={note.is_trashed}
+            onRemove={(labelId) => void detachLabelFromNotes([note.id], labelId)}
+            className="mt-2.5"
+          />
+
           {/* Card Footer Actions */}
           <div
             className={cn(
               'mt-2 flex items-center justify-end gap-0.5 transition-opacity',
               isSelectionMode
                 ? 'pointer-events-none opacity-0'
-                : isAppearanceOpen
+                : isPopoverOpen
                   ? 'opacity-100'
                   : 'opacity-100 sm:opacity-0 sm:group-hover:opacity-100 sm:group-focus-within:opacity-100'
             )}
@@ -310,11 +334,26 @@ export function NoteCard({ note, checklistItems = [] }: NoteCardProps) {
                   active={isAppearanceOpen}
                   onClick={(e) => {
                     e.stopPropagation();
+                    setIsLabelPickerOpen(false);
                     setPaletteAnchor(e.currentTarget);
                     setIsAppearanceOpen((prev) => !prev);
                   }}
                 >
                   <Palette className="h-4 w-4" />
+                </IconButton>
+
+                <IconButton
+                  label="Change labels"
+                  size="sm"
+                  active={isLabelPickerOpen}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    setIsAppearanceOpen(false);
+                    setLabelAnchor(e.currentTarget);
+                    setIsLabelPickerOpen((prev) => !prev);
+                  }}
+                >
+                  <Tag className="h-4 w-4" />
                 </IconButton>
 
                 <IconButton
@@ -368,6 +407,20 @@ export function NoteCard({ note, checklistItems = [] }: NoteCardProps) {
             void updateNoteAppearance(note.id, { background })
           }
           onClose={() => setIsAppearanceOpen(false)}
+        />
+
+        <LabelPickerPopover
+          isOpen={isLabelPickerOpen}
+          anchorEl={labelAnchor}
+          selectedLabelIds={labels.map((l) => l.id)}
+          onToggleLabel={async (labelId, nextChecked) => {
+            if (nextChecked) {
+              await attachLabelToNotes([note.id], labelId);
+            } else {
+              await detachLabelFromNotes([note.id], labelId);
+            }
+          }}
+          onClose={() => setIsLabelPickerOpen(false)}
         />
       </article>
 

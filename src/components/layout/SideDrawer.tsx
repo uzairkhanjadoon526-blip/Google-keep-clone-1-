@@ -3,9 +3,12 @@
 import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { Archive, Bell, Lightbulb, Tag, Trash2 } from 'lucide-react';
+import { useLiveQuery } from 'dexie-react-hooks';
+import { Archive, Bell, Lightbulb, Pencil, Tag, Trash2 } from 'lucide-react';
+import { listLabels } from '@/lib/db/repositories/labelRepository';
 import { useUIStore } from '@/stores/uiStore';
 import { cn } from '@/lib/utils/cn';
+import type { Label } from '@/types/domain';
 
 interface NavItem {
   href: string;
@@ -31,7 +34,13 @@ export function SideDrawer() {
   const isDesktopExpanded = useUIStore((s) => s.isDesktopSidebarExpanded);
   const isMobileOpen = useUIStore((s) => s.isMobileDrawerOpen);
   const setMobileDrawerOpen = useUIStore((s) => s.setMobileDrawerOpen);
+  const openEditLabelsModal = useUIStore((s) => s.openEditLabelsModal);
   const [isHoverExpanded, setIsHoverExpanded] = useState(false);
+
+  const labels = useLiveQuery(async () => {
+    if (typeof window === 'undefined') return [];
+    return listLabels();
+  }, []);
 
   const isExpanded = isDesktopExpanded || isHoverExpanded;
 
@@ -50,25 +59,24 @@ export function SideDrawer() {
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [isMobileOpen, setMobileDrawerOpen]);
 
+  const navItemClass = (isActive: boolean, showLabel: boolean) =>
+    cn(
+      'group flex h-12 items-center text-sm font-medium tracking-[0.017em] transition-colors',
+      'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-keep-accent',
+      showLabel
+        ? 'w-full gap-5 rounded-r-full pl-6 pr-4'
+        : 'mx-auto w-12 justify-center rounded-full',
+      isActive
+        ? 'bg-keep-nav-active text-keep-text'
+        : 'text-keep-text-secondary hover:bg-keep-hover hover:text-keep-text'
+    );
+
   const renderNavLink = (item: NavItem, showLabel: boolean) => {
     const Icon = item.icon;
     const isActive = pathname === item.href;
 
     return (
-      <Link
-        key={item.href}
-        href={item.href}
-        className={cn(
-          'group flex h-12 items-center text-sm font-medium tracking-[0.017em] transition-colors',
-          'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-keep-accent',
-          showLabel
-            ? 'w-full gap-5 rounded-r-full pl-6 pr-4'
-            : 'mx-auto w-12 justify-center rounded-full',
-          isActive
-            ? 'bg-keep-nav-active text-keep-text'
-            : 'text-keep-text-secondary hover:bg-keep-hover hover:text-keep-text'
-        )}
-      >
+      <Link key={item.href} href={item.href} className={navItemClass(isActive, showLabel)}>
         <Icon
           className={cn(
             'h-5 w-5 shrink-0',
@@ -79,6 +87,43 @@ export function SideDrawer() {
       </Link>
     );
   };
+
+  const renderLabelLinks = (labelList: Label[], showLabel: boolean) => (
+    <>
+      {labelList.map((label) => {
+        const href = `/label/${encodeURIComponent(label.id)}`;
+        const isActive = pathname === href;
+        return (
+          <Link
+            key={label.id}
+            href={href}
+            title={label.name}
+            className={navItemClass(isActive, showLabel)}
+          >
+            <Tag
+              className={cn(
+                'h-5 w-5 shrink-0',
+                isActive ? 'text-keep-text' : 'text-keep-text-secondary group-hover:text-keep-text'
+              )}
+            />
+            {showLabel ? <span className="truncate">{label.name}</span> : null}
+          </Link>
+        );
+      })}
+
+      <button
+        type="button"
+        onClick={openEditLabelsModal}
+        title="Edit labels"
+        className={navItemClass(false, showLabel)}
+      >
+        <Pencil className="h-5 w-5 shrink-0 text-keep-text-secondary group-hover:text-keep-text" />
+        {showLabel ? <span className="truncate">Edit labels</span> : null}
+      </button>
+    </>
+  );
+
+  const labelList = labels ?? [];
 
   return (
     <>
@@ -96,28 +141,24 @@ export function SideDrawer() {
       >
         <nav className="flex flex-col gap-0.5 pr-3">
           {PRIMARY_NAV_ITEMS.map((item) => renderNavLink(item, isExpanded))}
-
-          {isExpanded ? (
-            <div className="my-2 flex items-center gap-3 px-6 py-2 text-xs font-medium uppercase tracking-wider text-keep-text-muted">
-              <Tag className="h-3.5 w-3.5" />
-              <span>Labels</span>
-            </div>
-          ) : (
-            <div className="my-2 border-t border-keep-border/60" />
-          )}
-
+          {renderLabelLinks(labelList, isExpanded)}
           {SECONDARY_NAV_ITEMS.map((item) => renderNavLink(item, isExpanded))}
         </nav>
       </aside>
 
       {/* Mobile Slide-Over Drawer */}
       {isMobileOpen ? (
-        <div className="fixed inset-0 z-50 flex md:hidden" role="dialog" aria-modal="true" aria-label="Navigation menu">
+        <div
+          className="fixed inset-0 z-50 flex md:hidden"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Navigation menu"
+        >
           <div
             className="fixed inset-0 bg-black/40 transition-opacity"
             onClick={() => setMobileDrawerOpen(false)}
           />
-          <aside className="relative z-10 flex h-full w-[280px] flex-col bg-keep-bg pt-4 shadow-keep-elevated">
+          <aside className="relative z-10 flex h-full w-[280px] flex-col overflow-y-auto bg-keep-bg pt-4 shadow-keep-elevated">
             <div className="mb-3 flex items-center gap-2.5 px-6">
               <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-keep-accent">
                 <Lightbulb className="h-4 w-4 text-keep-accent-fg" />
@@ -127,14 +168,9 @@ export function SideDrawer() {
               </span>
             </div>
 
-            <nav className="flex flex-col gap-0.5 pr-3">
+            <nav className="flex flex-col gap-0.5 pr-3 pb-6">
               {PRIMARY_NAV_ITEMS.map((item) => renderNavLink(item, true))}
-
-              <div className="my-2 flex items-center gap-3 px-6 py-2 text-xs font-medium uppercase tracking-wider text-keep-text-muted">
-                <Tag className="h-3.5 w-3.5" />
-                <span>Labels</span>
-              </div>
-
+              {renderLabelLinks(labelList, true)}
               {SECONDARY_NAV_ITEMS.map((item) => renderNavLink(item, true))}
             </nav>
           </aside>

@@ -2,7 +2,7 @@ import { createId, db, LOCAL_USER_ID, nowIso } from '@/lib/db/dexie';
 import { enqueueOutbox } from '@/lib/db/outbox';
 import { getTopNoteSortOrder } from '@/lib/db/repositories/noteRepository';
 import type { NoteColorKey } from '@/lib/constants/colors';
-import type { ChecklistItem, Note } from '@/types/domain';
+import type { ChecklistItem, Note, NoteLabel } from '@/types/domain';
 
 const ITEM_SORT_STEP = 1024;
 
@@ -64,6 +64,7 @@ export async function createChecklistNote(input: {
   color?: NoteColorKey;
   background?: string | null;
   is_pinned?: boolean;
+  labelIds?: string[];
   items: ChecklistDraftItem[];
 }): Promise<Note> {
   const timestamp = nowIso();
@@ -99,17 +100,38 @@ export async function createChecklistNote(input: {
     deleted_at: null,
   }));
 
-  await db.transaction('rw', db.notes, db.checklist_items, db.sync_outbox, async () => {
-    await db.notes.put(note);
-    await enqueueOutbox('notes', note.id, 'upsert', { ...note });
+  const uniqueLabelIds = Array.from(new Set(input.labelIds ?? []));
 
-    if (checklistRows.length > 0) {
-      await db.checklist_items.bulkPut(checklistRows);
-      for (const row of checklistRows) {
-        await enqueueOutbox('checklist_items', row.id, 'upsert', { ...row });
+  await db.transaction(
+    'rw',
+    db.notes,
+    db.checklist_items,
+    db.note_labels,
+    db.sync_outbox,
+    async () => {
+      await db.notes.put(note);
+      await enqueueOutbox('notes', note.id, 'upsert', { ...note });
+
+      for (const labelId of uniqueLabelIds) {
+        const edge: NoteLabel = {
+          note_id: noteId,
+          label_id: labelId,
+          user_id: LOCAL_USER_ID,
+          created_at: timestamp,
+          deleted_at: null,
+        };
+        await db.note_labels.put(edge);
+        await enqueueOutbox('note_labels', `${noteId}:${labelId}`, 'upsert', { ...edge });
+      }
+
+      if (checklistRows.length > 0) {
+        await db.checklist_items.bulkPut(checklistRows);
+        for (const row of checklistRows) {
+          await enqueueOutbox('checklist_items', row.id, 'upsert', { ...row });
+        }
       }
     }
-  });
+  );
 
   return note;
 }

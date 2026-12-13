@@ -1,7 +1,7 @@
 import { createId, db, LOCAL_USER_ID, nowIso } from '@/lib/db/dexie';
 import { enqueueOutbox } from '@/lib/db/outbox';
 import type { NoteColorKey } from '@/lib/constants/colors';
-import type { ChecklistItem, Note } from '@/types/domain';
+import type { ChecklistItem, Note, NoteLabel } from '@/types/domain';
 
 export const NOTE_SORT_STEP = 1024;
 const TRASH_RETENTION_DAYS = 7;
@@ -18,6 +18,7 @@ export interface CreateTextNoteInput {
   color?: NoteColorKey;
   background?: string | null;
   is_pinned?: boolean;
+  labelIds?: string[];
 }
 
 export interface UpdateTextNoteInput {
@@ -48,9 +49,23 @@ export async function createTextNote(input: CreateTextNoteInput): Promise<Note> 
     deleted_at: null,
   };
 
-  await db.transaction('rw', db.notes, db.sync_outbox, async () => {
+  const uniqueLabelIds = Array.from(new Set(input.labelIds ?? []));
+
+  await db.transaction('rw', db.notes, db.note_labels, db.sync_outbox, async () => {
     await db.notes.put(note);
     await enqueueOutbox('notes', note.id, 'upsert', { ...note });
+
+    for (const labelId of uniqueLabelIds) {
+      const edge: NoteLabel = {
+        note_id: note.id,
+        label_id: labelId,
+        user_id: LOCAL_USER_ID,
+        created_at: timestamp,
+        deleted_at: null,
+      };
+      await db.note_labels.put(edge);
+      await enqueueOutbox('note_labels', `${note.id}:${labelId}`, 'upsert', { ...edge });
+    }
   });
 
   return note;
@@ -239,38 +254,58 @@ export async function restoreNotesFromTrash(ids: string[]): Promise<void> {
 }
 
 /**
- * Permanently tombstones notes and their child checklist items inside one transaction.
+ * Permanently tombstones notes, child checklist items, and note-label links inside one transaction.
  */
 export async function permanentlyDeleteNotes(ids: string[]): Promise<void> {
   if (ids.length === 0) return;
 
-  await db.transaction('rw', db.notes, db.checklist_items, db.sync_outbox, async () => {
-    const timestamp = nowIso();
-    for (const id of ids) {
-      const existing = await db.notes.get(id);
-      if (!existing || existing.deleted_at) continue;
+  await db.transaction(
+    'rw',
+    db.notes,
+    db.checklist_items,
+    db.note_labels,
+    db.sync_outbox,
+    async () => {
+      const timestamp = nowIso();
+      for (const id of ids) {
+        const existing = await db.notes.get(id);
+        if (!existing || existing.deleted_at) continue;
 
-      const deletedNote: Note = {
-        ...existing,
-        deleted_at: timestamp,
-        updated_at: timestamp,
-      };
-      await db.notes.put(deletedNote);
-      await enqueueOutbox('notes', id, 'delete', { ...deletedNote });
-
-      const items = await db.checklist_items.where('note_id').equals(id).toArray();
-      for (const item of items) {
-        if (item.deleted_at) continue;
-        const deletedItem: ChecklistItem = {
-          ...item,
+        const deletedNote: Note = {
+          ...existing,
           deleted_at: timestamp,
           updated_at: timestamp,
         };
-        await db.checklist_items.put(deletedItem);
-        await enqueueOutbox('checklist_items', item.id, 'delete', { ...deletedItem });
+        await db.notes.put(deletedNote);
+        await enqueueOutbox('notes', id, 'delete', { ...deletedNote });
+
+        const items = await db.checklist_items.where('note_id').equals(id).toArray();
+        for (const item of items) {
+          if (item.deleted_at) continue;
+          const deletedItem: ChecklistItem = {
+            ...item,
+            deleted_at: timestamp,
+            updated_at: timestamp,
+          };
+          await db.checklist_items.put(deletedItem);
+          await enqueueOutbox('checklist_items', item.id, 'delete', { ...deletedItem });
+        }
+
+        const edges = await db.note_labels.where('note_id').equals(id).toArray();
+        for (const edge of edges) {
+          if (edge.deleted_at) continue;
+          const deletedEdge: NoteLabel = {
+            ...edge,
+            deleted_at: timestamp,
+          };
+          await db.note_labels.put(deletedEdge);
+          await enqueueOutbox('note_labels', `${edge.note_id}:${edge.label_id}`, 'delete', {
+            ...deletedEdge,
+          });
+        }
       }
     }
-  });
+  );
 }
 
 /**
@@ -492,34 +527,58 @@ export async function duplicateNote(sourceNoteId: string): Promise<Note | null> 
     deleted_at: null,
   };
 
-  await db.transaction('rw', db.notes, db.checklist_items, db.sync_outbox, async () => {
-    await db.notes.put(copiedNote);
-    await enqueueOutbox('notes', copiedNote.id, 'upsert', { ...copiedNote });
+  await db.transaction(
+    'rw',
+    db.notes,
+    db.checklist_items,
+    db.note_labels,
+    db.sync_outbox,
+    async () => {
+      await db.notes.put(copiedNote);
+      await enqueueOutbox('notes', copiedNote.id, 'upsert', { ...copiedNote });
 
-    if (source.type === 'checklist') {
-      const sourceItems = (
-        await db.checklist_items.where('note_id').equals(sourceNoteId).toArray()
-      )
-        .filter((item) => !item.deleted_at)
-        .sort((a, b) => a.sort_order - b.sort_order);
+      const sourceEdges = (
+        await db.note_labels.where('note_id').equals(sourceNoteId).toArray()
+      ).filter((e) => !e.deleted_at);
+      for (const edge of sourceEdges) {
+        const copiedEdge: NoteLabel = {
+          note_id: copiedNoteId,
+          label_id: edge.label_id,
+          user_id: source.user_id,
+          created_at: timestamp,
+          deleted_at: null,
+        };
+        await db.note_labels.put(copiedEdge);
+        await enqueueOutbox('note_labels', `${copiedNoteId}:${edge.label_id}`, 'upsert', {
+          ...copiedEdge,
+        });
+      }
 
-      const copiedItems: ChecklistItem[] = sourceItems.map((item) => ({
-        ...item,
-        id: createId(),
-        note_id: copiedNoteId,
-        created_at: timestamp,
-        updated_at: timestamp,
-        deleted_at: null,
-      }));
+      if (source.type === 'checklist') {
+        const sourceItems = (
+          await db.checklist_items.where('note_id').equals(sourceNoteId).toArray()
+        )
+          .filter((item) => !item.deleted_at)
+          .sort((a, b) => a.sort_order - b.sort_order);
 
-      if (copiedItems.length > 0) {
-        await db.checklist_items.bulkPut(copiedItems);
-        for (const item of copiedItems) {
-          await enqueueOutbox('checklist_items', item.id, 'upsert', { ...item });
+        const copiedItems: ChecklistItem[] = sourceItems.map((item) => ({
+          ...item,
+          id: createId(),
+          note_id: copiedNoteId,
+          created_at: timestamp,
+          updated_at: timestamp,
+          deleted_at: null,
+        }));
+
+        if (copiedItems.length > 0) {
+          await db.checklist_items.bulkPut(copiedItems);
+          for (const item of copiedItems) {
+            await enqueueOutbox('checklist_items', item.id, 'upsert', { ...item });
+          }
         }
       }
     }
-  });
+  );
 
   return copiedNote;
 }

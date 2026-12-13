@@ -1,5 +1,4 @@
-import { Tag } from 'lucide-react';
-import { EmptyState } from '@/components/layout/EmptyState';
+import { LabelWorkspace } from '@/features/notes/LabelWorkspace';
 
 export default async function LabelPage({
   params,
@@ -7,12 +6,7 @@ export default async function LabelPage({
   params: Promise<{ id: string }>;
 }) {
   const { id } = await params;
-  const labelName = decodeURIComponent(id);
+  const labelId = decodeURIComponent(id);
 
-  return (
-    <EmptyState
-      icon={Tag}
-      message={`No notes with label "${labelName}" yet`}
-    />
-  );
+  return <LabelWorkspace labelId={labelId} />;
 }

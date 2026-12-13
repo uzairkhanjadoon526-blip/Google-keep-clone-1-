@@ -1,9 +1,12 @@
 'use client';
 
-import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { CheckSquare, FileText, Palette, Pin, PinOff } from 'lucide-react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useLiveQuery } from 'dexie-react-hooks';
+import { CheckSquare, FileText, Palette, Pin, PinOff, Plus, Tag } from 'lucide-react';
 import { ChecklistEditor } from '@/components/checklists/ChecklistEditor';
 import type { EditableChecklistItem } from '@/components/checklists/ChecklistRow';
+import { LabelChipList } from '@/components/labels/LabelChipList';
+import { LabelPickerPopover } from '@/components/labels/LabelPickerPopover';
 import { AppearancePicker } from '@/components/notes/AppearancePicker';
 import { AutoGrowTextarea } from '@/components/notes/AutoGrowTextarea';
 import { NoteBackgroundLayer } from '@/components/notes/NoteBackgroundLayer';
@@ -11,22 +14,28 @@ import { IconButton } from '@/components/ui/IconButton';
 import { getNoteColorCssVar, type NoteColorKey } from '@/lib/constants/colors';
 import { createId } from '@/lib/db/dexie';
 import { createChecklistNote } from '@/lib/db/repositories/checklistRepository';
+import { createLabel, listLabels } from '@/lib/db/repositories/labelRepository';
 import { createTextNote } from '@/lib/db/repositories/noteRepository';
 import { cn } from '@/lib/utils/cn';
+import { extractHashtagCandidates } from '@/lib/utils/hashtags';
 import type { NoteType } from '@/types/domain';
 
 interface NoteComposerProps {
   requestedMode?: 'note' | 'list' | null;
+  defaultLabelIds?: string[];
   onExpandHandled?: () => void;
 }
 
 /**
- * Google Keep inline "Take a note..." bar supporting text notes, checklists, colors, and themes.
+ * Google Keep inline "Take a note..." bar supporting text, checklists, labels, #tags, colors, and pin.
  */
 export function NoteComposer({
   requestedMode = null,
+  defaultLabelIds = [],
   onExpandHandled,
 }: NoteComposerProps) {
+  const defaultLabelsKey = defaultLabelIds.join(',');
+
   const [isExpanded, setIsExpanded] = useState(false);
   const [mode, setMode] = useState<NoteType>('text');
   const [title, setTitle] = useState('');
@@ -35,13 +44,46 @@ export function NoteComposer({
   const [color, setColor] = useState<NoteColorKey>('default');
   const [background, setBackground] = useState<string | null>(null);
   const [isPinned, setIsPinned] = useState(false);
+  const [labelIds, setLabelIds] = useState<string[]>(defaultLabelIds);
+
   const [isAppearanceOpen, setIsAppearanceOpen] = useState(false);
   const [paletteAnchor, setPaletteAnchor] = useState<HTMLButtonElement | null>(null);
+  const [isLabelPickerOpen, setIsLabelPickerOpen] = useState(false);
+  const [labelAnchor, setLabelAnchor] = useState<HTMLButtonElement | null>(null);
   const [isSaving, setIsSaving] = useState(false);
 
   const containerRef = useRef<HTMLDivElement>(null);
   const titleInputRef = useRef<HTMLInputElement>(null);
   const contentInputRef = useRef<HTMLTextAreaElement>(null);
+
+  const allLabels = useLiveQuery(async () => {
+    if (typeof window === 'undefined') return [];
+    return listLabels();
+  }, []);
+
+  useEffect(() => {
+    if (!isExpanded) {
+      setLabelIds(defaultLabelsKey ? defaultLabelsKey.split(',') : []);
+    }
+  }, [defaultLabelsKey, isExpanded]);
+
+  const selectedLabels = useMemo(() => {
+    const map = new Map((allLabels ?? []).map((l) => [l.id, l]));
+    return labelIds
+      .map((id) => map.get(id))
+      .filter((l): l is NonNullable<typeof l> => Boolean(l));
+  }, [allLabels, labelIds]);
+
+  const suggestedHashtags = useMemo(() => {
+    const combinedText = [
+      title,
+      content,
+      ...items.map((item) => item.text),
+    ].join(' ');
+    const candidates = extractHashtagCandidates(combinedText);
+    const attachedNames = new Set(selectedLabels.map((l) => l.name.toLowerCase()));
+    return candidates.filter((tag) => !attachedNames.has(tag.toLowerCase()));
+  }, [title, content, items, selectedLabels]);
 
   const draftRef = useRef({
     mode: 'text' as NoteType,
@@ -51,11 +93,21 @@ export function NoteComposer({
     color: 'default' as NoteColorKey,
     background: null as string | null,
     isPinned: false,
+    labelIds: defaultLabelIds,
   });
 
   useEffect(() => {
-    draftRef.current = { mode, title, content, items, color, background, isPinned };
-  }, [mode, title, content, items, color, background, isPinned]);
+    draftRef.current = {
+      mode,
+      title,
+      content,
+      items,
+      color,
+      background,
+      isPinned,
+      labelIds,
+    };
+  }, [mode, title, content, items, color, background, isPinned, labelIds]);
 
   const commitAndCollapse = useCallback(async () => {
     const snapshot = draftRef.current;
@@ -63,6 +115,7 @@ export function NoteComposer({
 
     setIsExpanded(false);
     setIsAppearanceOpen(false);
+    setIsLabelPickerOpen(false);
     setMode('text');
     setTitle('');
     setContent('');
@@ -70,6 +123,7 @@ export function NoteComposer({
     setColor('default');
     setBackground(null);
     setIsPinned(false);
+    setLabelIds(defaultLabelsKey ? defaultLabelsKey.split(',') : []);
 
     if (isSaving) return;
 
@@ -84,6 +138,7 @@ export function NoteComposer({
           color: snapshot.color,
           background: snapshot.background,
           is_pinned: snapshot.isPinned,
+          labelIds: snapshot.labelIds,
           items: nonEmptyItems.map((item) => ({
             text: item.text,
             is_checked: item.is_checked,
@@ -107,11 +162,12 @@ export function NoteComposer({
         color: snapshot.color,
         background: snapshot.background,
         is_pinned: snapshot.isPinned,
+        labelIds: snapshot.labelIds,
       });
     } finally {
       setIsSaving(false);
     }
-  }, [isSaving]);
+  }, [isSaving, defaultLabelsKey]);
 
   useEffect(() => {
     if (!requestedMode) return;
@@ -143,6 +199,8 @@ export function NoteComposer({
       if (event.key === 'Escape') {
         if (isAppearanceOpen) {
           setIsAppearanceOpen(false);
+        } else if (isLabelPickerOpen) {
+          setIsLabelPickerOpen(false);
         } else {
           void commitAndCollapse();
         }
@@ -155,7 +213,7 @@ export function NoteComposer({
       document.removeEventListener('pointerdown', handlePointerDown);
       window.removeEventListener('keydown', handleKeyDown);
     };
-  }, [isExpanded, isAppearanceOpen, commitAndCollapse]);
+  }, [isExpanded, isAppearanceOpen, isLabelPickerOpen, commitAndCollapse]);
 
   const handleExpand = (nextMode: NoteType) => {
     setMode(nextMode);
@@ -241,6 +299,11 @@ export function NoteComposer({
     });
   };
 
+  const handleAttachHashtag = async (tagName: string) => {
+    const { label } = await createLabel(tagName);
+    setLabelIds((prev) => (prev.includes(label.id) ? prev : [...prev, label.id]));
+  };
+
   return (
     <div ref={containerRef} className="mx-auto mb-8 w-full max-w-[600px]">
       {!isExpanded ? (
@@ -266,7 +329,9 @@ export function NoteComposer({
           style={{ backgroundColor: getNoteColorCssVar(color) }}
           className={cn(
             'relative overflow-hidden rounded-lg border px-4 pb-2 pt-3 shadow-keep-elevated transition-colors',
-            color === 'default' ? 'border-keep-border' : 'border-transparent dark:border-white/10'
+            color === 'default'
+              ? 'border-keep-border'
+              : 'border-transparent dark:border-white/10'
           )}
         >
           <NoteBackgroundLayer background={background} />
@@ -289,7 +354,11 @@ export function NoteComposer({
                 active={isPinned}
                 onClick={() => setIsPinned((prev) => !prev)}
               >
-                {isPinned ? <PinOff className="h-4 w-4" /> : <Pin className="h-4 w-4" />}
+                {isPinned ? (
+                  <PinOff className="h-4 w-4" />
+                ) : (
+                  <Pin className="h-4 w-4" />
+                )}
               </IconButton>
             </div>
 
@@ -313,6 +382,28 @@ export function NoteComposer({
               />
             )}
 
+            <LabelChipList
+              labels={selectedLabels}
+              onRemove={(id) => setLabelIds((prev) => prev.filter((item) => item !== id))}
+              className="mt-3"
+            />
+
+            {suggestedHashtags.length > 0 ? (
+              <div className="mt-2 flex flex-wrap items-center gap-1.5">
+                {suggestedHashtags.map((tag) => (
+                  <button
+                    key={tag}
+                    type="button"
+                    onClick={() => void handleAttachHashtag(tag)}
+                    className="inline-flex items-center gap-1 rounded-full border border-dashed border-keep-border px-2.5 py-0.5 text-[11px] font-medium text-keep-text-secondary transition-colors hover:border-keep-text hover:text-keep-text"
+                  >
+                    <Plus className="h-3 w-3" />
+                    <span>Add label #{tag}</span>
+                  </button>
+                ))}
+              </div>
+            ) : null}
+
             <div className="mt-3 flex items-center justify-between">
               <div className="flex items-center gap-1">
                 <IconButton
@@ -320,11 +411,25 @@ export function NoteComposer({
                   size="sm"
                   active={isAppearanceOpen}
                   onClick={(e) => {
+                    setIsLabelPickerOpen(false);
                     setPaletteAnchor(e.currentTarget);
                     setIsAppearanceOpen((prev) => !prev);
                   }}
                 >
                   <Palette className="h-4 w-4" />
+                </IconButton>
+
+                <IconButton
+                  label="Add label"
+                  size="sm"
+                  active={isLabelPickerOpen}
+                  onClick={(e) => {
+                    setIsAppearanceOpen(false);
+                    setLabelAnchor(e.currentTarget);
+                    setIsLabelPickerOpen((prev) => !prev);
+                  }}
+                >
+                  <Tag className="h-4 w-4" />
                 </IconButton>
 
                 <IconButton
@@ -358,6 +463,22 @@ export function NoteComposer({
             onSelectColor={setColor}
             onSelectBackground={setBackground}
             onClose={() => setIsAppearanceOpen(false)}
+          />
+
+          <LabelPickerPopover
+            isOpen={isLabelPickerOpen}
+            anchorEl={labelAnchor}
+            selectedLabelIds={labelIds}
+            onToggleLabel={(id, checked) => {
+              setLabelIds((prev) =>
+                checked
+                  ? prev.includes(id)
+                    ? prev
+                    : [...prev, id]
+                  : prev.filter((item) => item !== id)
+              );
+            }}
+            onClose={() => setIsLabelPickerOpen(false)}
           />
         </div>
       )}

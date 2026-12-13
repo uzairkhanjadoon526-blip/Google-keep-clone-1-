@@ -20,6 +20,23 @@ export interface Note {
   deleted_at: string | null;
 }
 
+export interface Label {
+  id: string;
+  user_id: string;
+  name: string;
+  created_at: string;
+  updated_at: string;
+  deleted_at: string | null;
+}
+
+export interface NoteLabel {
+  note_id: string;
+  label_id: string;
+  user_id: string;
+  created_at: string;
+  deleted_at: string | null;
+}
+
 export interface ChecklistItem {
   id: string;
   note_id: string;
@@ -30,6 +47,23 @@ export interface ChecklistItem {
   sort_order: number;
   created_at: string;
   updated_at: string;
+  deleted_at: string | null;
+}
+
+export interface Label {
+  id: string;
+  user_id: string;
+  name: string;
+  created_at: string;
+  updated_at: string;
+  deleted_at: string | null;
+}
+
+export interface NoteLabel {
+  note_id: string;
+  label_id: string;
+  user_id: string;
+  created_at: string;
   deleted_at: string | null;
 }
 

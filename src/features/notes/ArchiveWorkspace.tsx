@@ -7,10 +7,11 @@ import { EmptyState } from '@/components/layout/EmptyState';
 import { NoteGrid } from '@/components/notes/NoteGrid';
 import { NoteModal } from '@/components/notes/NoteModal';
 import { useChecklistMap } from '@/features/notes/useChecklistMap';
+import { useNoteLabelsMap } from '@/features/notes/useNoteLabelsMap';
 import { listArchivedNotes } from '@/lib/db/repositories/noteRepository';
 
 /**
- * Archive workspace listing archived notes with unarchive, pin, copy, and delete actions.
+ * Archive workspace listing archived notes with unarchive, pin, labels, copy, and delete actions.
  */
 export function ArchiveWorkspace() {
   const notes = useLiveQuery(async () => {
@@ -19,6 +20,7 @@ export function ArchiveWorkspace() {
   }, []);
 
   const checklistItemsByNoteId = useChecklistMap(notes);
+  const labelsByNoteId = useNoteLabelsMap(notes);
 
   if (notes === undefined) {
     return <div className="py-16 text-center text-sm text-keep-text-muted">Loading archive...</div>;
@@ -29,7 +31,11 @@ export function ArchiveWorkspace() {
       {notes.length === 0 ? (
         <EmptyState icon={Archive} message="Your archived notes appear here" />
       ) : (
-        <NoteGrid notes={notes} checklistItemsByNoteId={checklistItemsByNoteId} />
+        <NoteGrid
+          notes={notes}
+          checklistItemsByNoteId={checklistItemsByNoteId}
+          labelsByNoteId={labelsByNoteId}
+        />
       )}
       <NoteModal />
     </>

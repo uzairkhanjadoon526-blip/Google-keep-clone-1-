@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import {
   Archive,
@@ -9,10 +9,14 @@ import {
   Palette,
   Pin,
   PinOff,
+  Plus,
   RotateCcw,
+  Tag,
   Trash2,
 } from 'lucide-react';
 import { ChecklistEditor } from '@/components/checklists/ChecklistEditor';
+import { LabelChipList } from '@/components/labels/LabelChipList';
+import { LabelPickerPopover } from '@/components/labels/LabelPickerPopover';
 import { AppearancePicker } from '@/components/notes/AppearancePicker';
 import { AutoGrowTextarea } from '@/components/notes/AutoGrowTextarea';
 import { LinkifiedText } from '@/components/notes/LinkifiedText';
@@ -40,18 +44,25 @@ import {
   updateChecklistItem,
 } from '@/lib/db/repositories/checklistRepository';
 import {
+  attachLabelToNotes,
+  createLabel,
+  detachLabelFromNotes,
+  listLabelsByNoteIds,
+} from '@/lib/db/repositories/labelRepository';
+import {
   getNoteById,
   updateNoteAppearance,
   updateTextNote,
 } from '@/lib/db/repositories/noteRepository';
 import { formatEditedTimestamp } from '@/lib/utils/dates';
+import { extractHashtagCandidates } from '@/lib/utils/hashtags';
 import { cn } from '@/lib/utils/cn';
 import { useUIStore } from '@/stores/uiStore';
 
 const AUTOSAVE_DEBOUNCE_MS = 300;
 
 /**
- * Full-focus auto-saving Keep modal editor supporting pin, archive, trash preview, colors, and checklists.
+ * Full-focus auto-saving Keep modal editor supporting pin, archive, labels, #tags, colors, and checklists.
  */
 export function NoteModal() {
   const activeNoteId = useUIStore((s) => s.activeNoteId);
@@ -73,11 +84,18 @@ export function NoteModal() {
     [activeNoteId]
   );
 
+  const labelsMap = useLiveQuery(async () => {
+    if (typeof window === 'undefined' || !activeNoteId) return {};
+    return listLabelsByNoteIds([activeNoteId]);
+  }, [activeNoteId]);
+
   const [title, setTitle] = useState('');
   const [content, setContent] = useState('');
   const [isMoreOpen, setIsMoreOpen] = useState(false);
   const [isAppearanceOpen, setIsAppearanceOpen] = useState(false);
   const [paletteAnchor, setPaletteAnchor] = useState<HTMLButtonElement | null>(null);
+  const [isLabelPickerOpen, setIsLabelPickerOpen] = useState(false);
+  const [labelAnchor, setLabelAnchor] = useState<HTMLButtonElement | null>(null);
   const [isConfirmDeleteOpen, setIsConfirmDeleteOpen] = useState(false);
 
   const loadedNoteKeyRef = useRef<string | null>(null);
@@ -101,6 +119,7 @@ export function NoteModal() {
       loadedNoteKeyRef.current = null;
       setIsMoreOpen(false);
       setIsAppearanceOpen(false);
+      setIsLabelPickerOpen(false);
       setIsConfirmDeleteOpen(false);
     }
   }, [activeNoteId]);
@@ -157,6 +176,7 @@ export function NoteModal() {
     await flushSave();
     setIsMoreOpen(false);
     setIsAppearanceOpen(false);
+    setIsLabelPickerOpen(false);
     closeNoteModal();
   }, [flushSave, closeNoteModal]);
 
@@ -169,6 +189,8 @@ export function NoteModal() {
           setIsConfirmDeleteOpen(false);
         } else if (isAppearanceOpen) {
           setIsAppearanceOpen(false);
+        } else if (isLabelPickerOpen) {
+          setIsLabelPickerOpen(false);
         } else if (isMoreOpen) {
           setIsMoreOpen(false);
         } else {
@@ -179,7 +201,28 @@ export function NoteModal() {
 
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [activeNoteId, isConfirmDeleteOpen, isAppearanceOpen, isMoreOpen, handleClose]);
+  }, [
+    activeNoteId,
+    isConfirmDeleteOpen,
+    isAppearanceOpen,
+    isLabelPickerOpen,
+    isMoreOpen,
+    handleClose,
+  ]);
+
+  const noteLabels = useMemo(
+    () => (activeNoteId && labelsMap ? labelsMap[activeNoteId] ?? [] : []),
+    [activeNoteId, labelsMap]
+  );
+
+  const suggestedHashtags = useMemo(() => {
+    if (!note || note.is_trashed) return [];
+    const items = checklistItems ?? [];
+    const combinedText = [title, content, ...items.map((item) => item.text)].join(' ');
+    const candidates = extractHashtagCandidates(combinedText);
+    const attachedNames = new Set(noteLabels.map((l) => l.name.toLowerCase()));
+    return candidates.filter((tag) => !attachedNames.has(tag.toLowerCase()));
+  }, [note, title, content, checklistItems, noteLabels]);
 
   const handleDelete = async () => {
     if (!activeNoteId) return;
@@ -190,6 +233,7 @@ export function NoteModal() {
     const idToDelete = activeNoteId;
     setIsMoreOpen(false);
     setIsAppearanceOpen(false);
+    setIsLabelPickerOpen(false);
     closeNoteModal();
     await trashNoteWithUndo(idToDelete);
   };
@@ -219,6 +263,12 @@ export function NoteModal() {
     } else {
       await convertChecklistToText(note.id);
     }
+  };
+
+  const handleAttachHashtag = async (tagName: string) => {
+    if (!note) return;
+    const { label } = await createLabel(tagName);
+    await attachLabelToNotes([note.id], label.id);
   };
 
   if (!activeNoteId || !note) return null;
@@ -341,6 +391,30 @@ export function NoteModal() {
                 className="min-h-[120px] text-[15px] leading-relaxed text-keep-text placeholder:text-keep-text-secondary"
               />
             )}
+
+            <LabelChipList
+              labels={noteLabels}
+              readOnly={note.is_trashed}
+              onNavigate={() => void handleClose()}
+              onRemove={(labelId) => void detachLabelFromNotes([note.id], labelId)}
+              className="mt-3"
+            />
+
+            {suggestedHashtags.length > 0 ? (
+              <div className="mt-2 flex flex-wrap items-center gap-1.5">
+                {suggestedHashtags.map((tag) => (
+                  <button
+                    key={tag}
+                    type="button"
+                    onClick={() => void handleAttachHashtag(tag)}
+                    className="inline-flex items-center gap-1 rounded-full border border-dashed border-keep-border px-2.5 py-0.5 text-[11px] font-medium text-keep-text-secondary transition-colors hover:border-keep-text hover:text-keep-text"
+                  >
+                    <Plus className="h-3 w-3" />
+                    <span>Add label #{tag}</span>
+                  </button>
+                ))}
+              </div>
+            ) : null}
           </div>
 
           <div className="relative z-10 flex items-center justify-between gap-2 border-t border-keep-border/50 px-3 py-2">
@@ -374,11 +448,26 @@ export function NoteModal() {
                   active={isAppearanceOpen}
                   onClick={(e) => {
                     setIsMoreOpen(false);
+                    setIsLabelPickerOpen(false);
                     setPaletteAnchor(e.currentTarget);
                     setIsAppearanceOpen((prev) => !prev);
                   }}
                 >
                   <Palette className="h-4 w-4" />
+                </IconButton>
+
+                <IconButton
+                  label="Change labels"
+                  size="sm"
+                  active={isLabelPickerOpen}
+                  onClick={(e) => {
+                    setIsMoreOpen(false);
+                    setIsAppearanceOpen(false);
+                    setLabelAnchor(e.currentTarget);
+                    setIsLabelPickerOpen((prev) => !prev);
+                  }}
+                >
+                  <Tag className="h-4 w-4" />
                 </IconButton>
 
                 <IconButton
@@ -402,6 +491,7 @@ export function NoteModal() {
                   size="sm"
                   onClick={() => {
                     setIsAppearanceOpen(false);
+                    setIsLabelPickerOpen(false);
                     setIsMoreOpen((prev) => !prev);
                   }}
                 >
@@ -495,6 +585,20 @@ export function NoteModal() {
               void updateNoteAppearance(note.id, { background })
             }
             onClose={() => setIsAppearanceOpen(false)}
+          />
+
+          <LabelPickerPopover
+            isOpen={isLabelPickerOpen}
+            anchorEl={labelAnchor}
+            selectedLabelIds={noteLabels.map((l) => l.id)}
+            onToggleLabel={async (labelId, nextChecked) => {
+              if (nextChecked) {
+                await attachLabelToNotes([note.id], labelId);
+              } else {
+                await detachLabelFromNotes([note.id], labelId);
+              }
+            }}
+            onClose={() => setIsLabelPickerOpen(false)}
           />
         </div>
       </div>

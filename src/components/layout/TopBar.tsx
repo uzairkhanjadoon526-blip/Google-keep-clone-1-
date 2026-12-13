@@ -3,6 +3,7 @@
 import React, { useRef, useState } from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
+import { useLiveQuery } from 'dexie-react-hooks';
 import {
   LayoutGrid,
   List,
@@ -15,6 +16,7 @@ import {
 } from 'lucide-react';
 import { IconButton } from '@/components/ui/IconButton';
 import { SelectionBar } from '@/components/layout/SelectionBar';
+import { getLabelById } from '@/lib/db/repositories/labelRepository';
 import { useUIStore } from '@/stores/uiStore';
 import { cn } from '@/lib/utils/cn';
 
@@ -25,13 +27,6 @@ const ROUTE_TITLES: Record<string, string> = {
   '/trash': 'Trash',
   '/search': 'Search',
 };
-
-function getHeaderTitle(pathname: string): string {
-  if (pathname.startsWith('/label/')) {
-    return decodeURIComponent(pathname.replace('/label/', '')) || 'Label';
-  }
-  return ROUTE_TITLES[pathname] ?? 'Keep';
-}
 
 /**
  * Responsive Google Keep top header with drawer trigger, search bar, view toggle, and theme switcher.
@@ -53,11 +48,22 @@ export function TopBar() {
   const setSearchQuery = useUIStore((s) => s.setSearchQuery);
   const hasSelection = useUIStore((s) => s.selectedNoteIds.length > 0);
 
+  const labelRouteId = pathname.startsWith('/label/')
+    ? decodeURIComponent(pathname.replace('/label/', ''))
+    : null;
+
+  const activeLabel = useLiveQuery(async () => {
+    if (typeof window === 'undefined' || !labelRouteId) return undefined;
+    return getLabelById(labelRouteId);
+  }, [labelRouteId]);
+
   if (hasSelection) {
     return <SelectionBar />;
   }
 
-  const headerTitle = getHeaderTitle(pathname);
+  const headerTitle = labelRouteId
+    ? activeLabel?.name ?? 'Label'
+    : ROUTE_TITLES[pathname] ?? 'Keep';
   const isHome = pathname === '/';
 
   const handleMenuClick = () => {
