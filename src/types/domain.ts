@@ -14,7 +14,20 @@ export interface Note {
   is_archived: boolean;
   is_trashed: boolean;
   trashed_at: string | null;
+  reminder_at: string | null;
   sort_order: number;
+  created_at: string;
+  updated_at: string;
+  deleted_at: string | null;
+}
+
+export interface Reminder {
+  id: string;
+  note_id: string;
+  user_id: string;
+  scheduled_at: string;
+  is_completed: boolean;
+  notified_at: string | null;
   created_at: string;
   updated_at: string;
   deleted_at: string | null;

@@ -10,11 +10,13 @@ import { LabelPickerPopover } from '@/components/labels/LabelPickerPopover';
 import { AppearancePicker } from '@/components/notes/AppearancePicker';
 import { AutoGrowTextarea } from '@/components/notes/AutoGrowTextarea';
 import { NoteBackgroundLayer } from '@/components/notes/NoteBackgroundLayer';
+import { ReminderPicker } from '@/components/notes/ReminderPicker';
 import { IconButton } from '@/components/ui/IconButton';
 import { getNoteColorCssVar, type NoteColorKey } from '@/lib/constants/colors';
 import { createId } from '@/lib/db/dexie';
 import { createChecklistNote } from '@/lib/db/repositories/checklistRepository';
 import { createLabel, listLabels } from '@/lib/db/repositories/labelRepository';
+import { createReminder } from '@/lib/db/repositories/reminderRepository';
 import { createTextNote } from '@/lib/db/repositories/noteRepository';
 import { cn } from '@/lib/utils/cn';
 import { extractHashtagCandidates } from '@/lib/utils/hashtags';
@@ -43,6 +45,7 @@ export function NoteComposer({
   const [items, setItems] = useState<EditableChecklistItem[]>([]);
   const [color, setColor] = useState<NoteColorKey>('default');
   const [background, setBackground] = useState<string | null>(null);
+  const [reminderAt, setReminderAt] = useState<string | null>(null);
   const [isPinned, setIsPinned] = useState(false);
   const [labelIds, setLabelIds] = useState<string[]>(defaultLabelIds);
 
@@ -92,6 +95,7 @@ export function NoteComposer({
     items: [] as EditableChecklistItem[],
     color: 'default' as NoteColorKey,
     background: null as string | null,
+    reminderAt: null as string | null,
     isPinned: false,
     labelIds: defaultLabelIds,
   });
@@ -104,10 +108,11 @@ export function NoteComposer({
       items,
       color,
       background,
+      reminderAt,
       isPinned,
       labelIds,
     };
-  }, [mode, title, content, items, color, background, isPinned, labelIds]);
+  }, [mode, title, content, items, color, background, reminderAt, isPinned, labelIds]);
 
   const commitAndCollapse = useCallback(async () => {
     const snapshot = draftRef.current;
@@ -122,6 +127,7 @@ export function NoteComposer({
     setItems([]);
     setColor('default');
     setBackground(null);
+    setReminderAt(null);
     setIsPinned(false);
     setLabelIds(defaultLabelsKey ? defaultLabelsKey.split(',') : []);
 
@@ -133,7 +139,7 @@ export function NoteComposer({
 
       setIsSaving(true);
       try {
-        await createChecklistNote({
+        const note = await createChecklistNote({
           title: trimmedTitle,
           color: snapshot.color,
           background: snapshot.background,
@@ -144,7 +150,11 @@ export function NoteComposer({
             is_checked: item.is_checked,
             indent_level: item.indent_level,
           })),
+          reminder_at: snapshot.reminderAt ?? null,
         });
+        if (snapshot.reminderAt) {
+          await createReminder(note.id, snapshot.reminderAt);
+        }
       } finally {
         setIsSaving(false);
       }
@@ -156,14 +166,18 @@ export function NoteComposer({
 
     setIsSaving(true);
     try {
-      await createTextNote({
+      const note = await createTextNote({
         title: trimmedTitle,
         content: rawContent.trimEnd(),
         color: snapshot.color,
         background: snapshot.background,
         is_pinned: snapshot.isPinned,
         labelIds: snapshot.labelIds,
+        reminder_at: snapshot.reminderAt ?? null,
       });
+      if (snapshot.reminderAt) {
+        await createReminder(note.id, snapshot.reminderAt);
+      }
     } finally {
       setIsSaving(false);
     }
@@ -385,6 +399,12 @@ export function NoteComposer({
             <LabelChipList
               labels={selectedLabels}
               onRemove={(id) => setLabelIds((prev) => prev.filter((item) => item !== id))}
+              className="mt-3"
+            />
+
+            <ReminderPicker
+              reminderAt={reminderAt}
+              onSetReminder={setReminderAt}
               className="mt-3"
             />
 

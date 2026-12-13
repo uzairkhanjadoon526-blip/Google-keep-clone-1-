@@ -12,6 +12,16 @@ export interface ChecklistDraftItem {
   indent_level?: 0 | 1;
 }
 
+export interface CreateChecklistNoteInput {
+  title?: string;
+  color?: NoteColorKey;
+  background?: string | null;
+  is_pinned?: boolean;
+  labelIds?: string[];
+  items: ChecklistDraftItem[];
+  reminder_at?: string | null;
+}
+
 async function touchParentNote(noteId: string, timestamp: string): Promise<void> {
   const note = await db.notes.get(noteId);
   if (!note || note.deleted_at) return;
@@ -59,14 +69,7 @@ export async function listChecklistItemsByNoteIds(
 /**
  * Creates a checklist note and its initial items atomically.
  */
-export async function createChecklistNote(input: {
-  title?: string;
-  color?: NoteColorKey;
-  background?: string | null;
-  is_pinned?: boolean;
-  labelIds?: string[];
-  items: ChecklistDraftItem[];
-}): Promise<Note> {
+export async function createChecklistNote(input: CreateChecklistNoteInput): Promise<Note> {
   const timestamp = nowIso();
   const noteId = createId();
   const note: Note = {
@@ -81,6 +84,7 @@ export async function createChecklistNote(input: {
     is_archived: false,
     is_trashed: false,
     trashed_at: null,
+    reminder_at: input.reminder_at ?? null,
     sort_order: await getTopNoteSortOrder(),
     created_at: timestamp,
     updated_at: timestamp,

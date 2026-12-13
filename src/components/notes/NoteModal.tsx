@@ -5,6 +5,7 @@ import { useLiveQuery } from 'dexie-react-hooks';
 import {
   Archive,
   ArchiveRestore,
+  Check,
   MoreVertical,
   Palette,
   Pin,
@@ -21,6 +22,7 @@ import { AppearancePicker } from '@/components/notes/AppearancePicker';
 import { AutoGrowTextarea } from '@/components/notes/AutoGrowTextarea';
 import { LinkifiedText } from '@/components/notes/LinkifiedText';
 import { NoteBackgroundLayer } from '@/components/notes/NoteBackgroundLayer';
+import { ReminderPicker } from '@/components/notes/ReminderPicker';
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
 import { IconButton } from '@/components/ui/IconButton';
 import {
@@ -50,11 +52,18 @@ import {
   listLabelsByNoteIds,
 } from '@/lib/db/repositories/labelRepository';
 import {
+  completeReminder,
+  createReminder,
+  deleteReminder,
+  getReminderByNoteId,
+  updateReminder,
+} from '@/lib/db/repositories/reminderRepository';
+import {
   getNoteById,
   updateNoteAppearance,
   updateTextNote,
 } from '@/lib/db/repositories/noteRepository';
-import { formatEditedTimestamp } from '@/lib/utils/dates';
+import { formatEditedTimestamp, formatReminderTime } from '@/lib/utils/dates';
 import { extractHashtagCandidates } from '@/lib/utils/hashtags';
 import { cn } from '@/lib/utils/cn';
 import { useUIStore } from '@/stores/uiStore';
@@ -89,6 +98,11 @@ export function NoteModal() {
     return listLabelsByNoteIds([activeNoteId]);
   }, [activeNoteId]);
 
+  const reminder = useLiveQuery(async () => {
+    if (typeof window === 'undefined' || !activeNoteId) return undefined;
+    return getReminderByNoteId(activeNoteId);
+  }, [activeNoteId]);
+
   const [title, setTitle] = useState('');
   const [content, setContent] = useState('');
   const [isMoreOpen, setIsMoreOpen] = useState(false);
@@ -97,6 +111,7 @@ export function NoteModal() {
   const [isLabelPickerOpen, setIsLabelPickerOpen] = useState(false);
   const [labelAnchor, setLabelAnchor] = useState<HTMLButtonElement | null>(null);
   const [isConfirmDeleteOpen, setIsConfirmDeleteOpen] = useState(false);
+  const [isConfirmReminderDeleteOpen, setIsConfirmReminderDeleteOpen] = useState(false);
 
   const loadedNoteKeyRef = useRef<string | null>(null);
   const draftRef = useRef({ id: '', title: '', content: '' });
@@ -143,12 +158,24 @@ export function NoteModal() {
     if (!note || note.is_trashed) return;
     const { id, title: draftTitle, content: draftContent } = draftRef.current;
     if (!id) return;
+    const patch: { title?: string; content?: string; reminder_at?: string | null } = {
+      title: draftTitle,
+    };
+    if (note.type !== 'checklist') {
+      patch.content = draftContent;
+    }
+    // Sync reminder_at from the reminder record if it changed independently.
+    if (reminder && note.reminder_at !== reminder.scheduled_at) {
+      patch.reminder_at = reminder.scheduled_at;
+    } else if (!reminder && note.reminder_at) {
+      patch.reminder_at = null;
+    }
     if (note.type === 'checklist') {
       await updateTextNote(id, { title: draftTitle });
     } else {
-      await updateTextNote(id, { title: draftTitle, content: draftContent });
+      await updateTextNote(id, patch);
     }
-  }, [note]);
+  }, [note, reminder]);
 
   const scheduleSave = useCallback(
     (nextTitle: string, nextContent: string, noteType: 'text' | 'checklist') => {
@@ -236,6 +263,33 @@ export function NoteModal() {
     setIsLabelPickerOpen(false);
     closeNoteModal();
     await trashNoteWithUndo(idToDelete);
+  };
+
+  const handleSetReminder = async (scheduledAt: string | null) => {
+    if (!note) return;
+    await flushSave();
+
+    if (scheduledAt) {
+      const existing = reminder;
+      if (existing) {
+        await updateReminder(existing.id, { scheduled_at: scheduledAt });
+      } else {
+        await createReminder(note.id, scheduledAt);
+      }
+    } else if (reminder) {
+      await deleteReminder(reminder.id);
+    }
+  };
+
+  const handleCompleteReminder = async () => {
+    if (!reminder) return;
+    await completeReminder(reminder.id);
+  };
+
+  const handleDeleteReminder = async () => {
+    if (!reminder) return;
+    setIsConfirmReminderDeleteOpen(false);
+    await deleteReminder(reminder.id);
   };
 
   const handleArchiveToggle = async () => {
@@ -399,6 +453,36 @@ export function NoteModal() {
               onRemove={(labelId) => void detachLabelFromNotes([note.id], labelId)}
               className="mt-3"
             />
+
+            {!note.is_trashed && (
+              <ReminderPicker
+                reminderAt={note.reminder_at ?? reminder?.scheduled_at ?? null}
+                onSetReminder={handleSetReminder}
+                className="mt-3"
+              />
+            )}
+
+            {reminder && !reminder.is_completed && !note.is_trashed ? (
+              <div className="mt-2 flex items-center gap-2">
+                <IconButton
+                  label="Mark reminder done"
+                  size="sm"
+                  onClick={handleCompleteReminder}
+                >
+                  <Check className="h-3.5 w-3.5" />
+                </IconButton>
+                <IconButton
+                  label="Delete reminder"
+                  size="sm"
+                  onClick={() => setIsConfirmReminderDeleteOpen(true)}
+                >
+                  <Trash2 className="h-3.5 w-3.5" />
+                </IconButton>
+                <span className="text-xs text-keep-text-secondary">
+                  Reminder: {formatReminderTime(reminder.scheduled_at)}
+                </span>
+              </div>
+            ) : null}
 
             {suggestedHashtags.length > 0 ? (
               <div className="mt-2 flex flex-wrap items-center gap-1.5">
@@ -616,6 +700,16 @@ export function NoteModal() {
           closeNoteModal();
           await deleteForeverWithToast([id]);
         }}
+      />
+
+      <ConfirmDialog
+        isOpen={isConfirmReminderDeleteOpen}
+        title="Delete reminder?"
+        description="The reminder for this note will be removed. The note itself will not be deleted."
+        confirmLabel="Delete reminder"
+        destructive
+        onCancel={() => setIsConfirmReminderDeleteOpen(false)}
+        onConfirm={handleDeleteReminder}
       />
     </>
   );

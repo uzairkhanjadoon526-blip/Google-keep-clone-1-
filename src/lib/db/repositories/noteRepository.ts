@@ -19,6 +19,7 @@ export interface CreateTextNoteInput {
   background?: string | null;
   is_pinned?: boolean;
   labelIds?: string[];
+  reminder_at?: string | null;
 }
 
 export interface UpdateTextNoteInput {
@@ -43,6 +44,7 @@ export async function createTextNote(input: CreateTextNoteInput): Promise<Note> 
     is_archived: false,
     is_trashed: false,
     trashed_at: null,
+    reminder_at: input.reminder_at ?? null,
     sort_order: await getTopNoteSortOrder(),
     created_at: timestamp,
     updated_at: timestamp,

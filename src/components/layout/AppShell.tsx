@@ -5,6 +5,7 @@ import { MobileBottomBar } from '@/components/layout/MobileBottomBar';
 import { EditLabelsModal } from '@/components/labels/EditLabelsModal';
 import { KeyboardShortcuts } from '@/components/layout/KeyboardShortcuts';
 import { ShortcutsModal } from '@/components/layout/ShortcutsModal';
+import { ReminderTicker } from '@/components/layout/ReminderTicker';
 import { ToastBar } from '@/components/ui/ToastBar';
 
 /**
@@ -23,6 +24,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       </div>
       <EditLabelsModal />
       <ShortcutsModal />
+      <ReminderTicker />
       <ToastBar />
       <MobileBottomBar />
     </div>

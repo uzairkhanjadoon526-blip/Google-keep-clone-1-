@@ -6,6 +6,7 @@ import {
   ArchiveRestore,
   Check,
   CheckSquare,
+  Clock,
   Copy,
   Palette,
   Pin,
@@ -32,6 +33,7 @@ import {
 } from '@/features/notes/noteActions';
 import { getNoteColorCssVar } from '@/lib/constants/colors';
 import { updateChecklistItem } from '@/lib/db/repositories/checklistRepository';
+import { formatReminderTime } from '@/lib/utils/dates';
 import {
   attachLabelToNotes,
   detachLabelFromNotes,
@@ -217,9 +219,20 @@ export function NoteCard({
 
         <div className="relative z-10 flex flex-col">
           {hasTitle ? (
-            <h3 className="mb-1.5 break-words pr-7 text-base font-medium leading-snug text-keep-text">
-              {note.title}
-            </h3>
+            <div className="mb-1.5 flex items-center gap-1.5 break-words pr-7">
+              <h3 className="text-base font-medium leading-snug text-keep-text">
+                {note.title}
+              </h3>
+              {note.reminder_at && !note.is_trashed ? (
+                <span
+                  className="flex items-center gap-1 rounded-full border border-blue-200/60 bg-blue-50/60 px-2 py-0.5 text-[10px] font-medium text-blue-700 dark:border-blue-900/30 dark:bg-blue-900/20 dark:text-blue-300"
+                  aria-label={`Reminder ${formatReminderTime(note.reminder_at)}`}
+                >
+                  <Clock className="h-3 w-3 shrink-0" />
+                  <span>{formatReminderTime(note.reminder_at)}</span>
+                </span>
+              ) : null}
+            </div>
           ) : null}
 
           {note.type === 'checklist' ? (
