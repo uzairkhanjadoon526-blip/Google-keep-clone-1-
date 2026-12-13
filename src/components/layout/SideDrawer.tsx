@@ -4,7 +4,7 @@ import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { Archive, Bell, Lightbulb, LogOut, Pencil, Tag, Trash2, User } from 'lucide-react';
+import { Archive, Bell, Lightbulb, LogOut, Pencil, Settings, Tag, Trash2, User } from 'lucide-react';
 import { listLabels } from '@/lib/db/repositories/labelRepository';
 import { useUIStore } from '@/stores/uiStore';
 import { cn } from '@/lib/utils/cn';
@@ -26,6 +26,7 @@ const PRIMARY_NAV_ITEMS: readonly NavItem[] = [
 const SECONDARY_NAV_ITEMS: readonly NavItem[] = [
   { href: '/archive', label: 'Archive', icon: Archive },
   { href: '/trash', label: 'Trash', icon: Trash2 },
+  { href: '/settings', label: 'Settings', icon: Settings },
 ];
 
 /**
