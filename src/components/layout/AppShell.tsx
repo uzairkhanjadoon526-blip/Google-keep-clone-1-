@@ -3,6 +3,8 @@ import { TopBar } from '@/components/layout/TopBar';
 import { SideDrawer } from '@/components/layout/SideDrawer';
 import { MobileBottomBar } from '@/components/layout/MobileBottomBar';
 import { EditLabelsModal } from '@/components/labels/EditLabelsModal';
+import { KeyboardShortcuts } from '@/components/layout/KeyboardShortcuts';
+import { ShortcutsModal } from '@/components/layout/ShortcutsModal';
 import { ToastBar } from '@/components/ui/ToastBar';
 
 /**
@@ -11,6 +13,7 @@ import { ToastBar } from '@/components/ui/ToastBar';
 export function AppShell({ children }: { children: React.ReactNode }) {
   return (
     <div className="flex min-h-dvh flex-col bg-keep-bg text-keep-text">
+      <KeyboardShortcuts />
       <TopBar />
       <div className="flex flex-1">
         <SideDrawer />
@@ -19,6 +22,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         </main>
       </div>
       <EditLabelsModal />
+      <ShortcutsModal />
       <ToastBar />
       <MobileBottomBar />
     </div>

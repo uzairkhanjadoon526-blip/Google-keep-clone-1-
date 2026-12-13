@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { useLiveQuery } from 'dexie-react-hooks';
 import {
+  Keyboard,
   LayoutGrid,
   List,
   Menu,
@@ -46,7 +47,13 @@ export function TopBar() {
   const setMobileDrawerOpen = useUIStore((s) => s.setMobileDrawerOpen);
   const searchQuery = useUIStore((s) => s.searchQuery);
   const setSearchQuery = useUIStore((s) => s.setSearchQuery);
+  const searchFilter = useUIStore((s) => s.searchFilter);
+  const clearSearchFilters = useUIStore((s) => s.clearSearchFilters);
+  const openShortcutsModal = useUIStore((s) => s.openShortcutsModal);
   const hasSelection = useUIStore((s) => s.selectedNoteIds.length > 0);
+  const hasAnySearchOrFilter =
+    searchQuery.length > 0 ||
+    Boolean(searchFilter.type || searchFilter.labelId || searchFilter.color);
 
   const labelRouteId = pathname.startsWith('/label/')
     ? decodeURIComponent(pathname.replace('/label/', ''))
@@ -89,7 +96,7 @@ export function TopBar() {
   };
 
   const handleClearSearch = () => {
-    setSearchQuery('');
+    clearSearchFilters();
     searchInputRef.current?.focus();
   };
 
@@ -147,6 +154,7 @@ export function TopBar() {
           </IconButton>
 
           <input
+            id="keep-global-search"
             ref={searchInputRef}
             type="search"
             value={searchQuery}
@@ -155,8 +163,8 @@ export function TopBar() {
             onChange={handleSearchChange}
             onKeyDown={(e) => {
               if (e.key === 'Escape') {
-                if (searchQuery) {
-                  setSearchQuery('');
+                if (hasAnySearchOrFilter) {
+                  clearSearchFilters();
                 } else {
                   searchInputRef.current?.blur();
                 }
@@ -167,7 +175,7 @@ export function TopBar() {
             className="h-full w-full bg-transparent text-base text-keep-text placeholder:text-keep-text-secondary focus:outline-none [&::-webkit-search-cancel-button]:hidden"
           />
 
-          {searchQuery.length > 0 ? (
+          {hasAnySearchOrFilter ? (
             <IconButton label="Clear search" size="md" onClick={handleClearSearch}>
               <X className="h-5 w-5" />
             </IconButton>
@@ -175,7 +183,7 @@ export function TopBar() {
         </div>
       </div>
 
-      {/* Right: View Mode Toggle + Theme Cycle + Profile Placeholder */}
+      {/* Right: View Mode Toggle + Theme Cycle + Keyboard Shortcuts + Profile */}
       <div className="flex shrink-0 items-center gap-0.5 sm:gap-1">
         <IconButton
           label={viewMode === 'grid' ? 'List view' : 'Grid view'}
@@ -191,6 +199,15 @@ export function TopBar() {
 
         <IconButton label={themeLabel} size="lg" onClick={cycleTheme}>
           <ThemeIcon className="h-5 w-5" />
+        </IconButton>
+
+        <IconButton
+          label="Keyboard shortcuts (?)"
+          size="lg"
+          onClick={openShortcutsModal}
+          className="hidden sm:inline-flex"
+        >
+          <Keyboard className="h-5 w-5" />
         </IconButton>
 
         <div

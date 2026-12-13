@@ -445,6 +445,14 @@ export async function listArchivedNotes(): Promise<Note[]> {
 }
 
 /**
+ * Queries all searchable (non-trashed, non-deleted) notes including archived notes.
+ */
+export async function listSearchableNotes(): Promise<Note[]> {
+  const notes = await db.notes.orderBy('sort_order').toArray();
+  return notes.filter((note) => !note.deleted_at && !note.is_trashed);
+}
+
+/**
  * Queries trashed (non-deleted) notes ordered by most recently trashed first.
  */
 export async function listTrashedNotes(): Promise<Note[]> {

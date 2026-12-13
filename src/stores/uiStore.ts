@@ -1,9 +1,17 @@
 'use client';
 
 import { create } from 'zustand';
+import type { NoteColorKey } from '@/lib/constants/colors';
 
 export type ThemePreference = 'system' | 'light' | 'dark';
 export type ViewMode = 'grid' | 'list';
+export type SearchTypeFilter = 'lists' | 'links' | 'pinned';
+
+export interface SearchFilterState {
+  type: SearchTypeFilter | null;
+  labelId: string | null;
+  color: NoteColorKey | null;
+}
 
 export interface ToastItem {
   id: string;
@@ -18,9 +26,11 @@ interface UIState {
   isDesktopSidebarExpanded: boolean;
   isMobileDrawerOpen: boolean;
   searchQuery: string;
+  searchFilter: SearchFilterState;
   activeNoteId: string | null;
   selectedNoteIds: string[];
   isEditLabelsOpen: boolean;
+  isShortcutsOpen: boolean;
   toast: ToastItem | null;
   setTheme: (theme: ThemePreference) => void;
   cycleTheme: () => void;
@@ -29,6 +39,8 @@ interface UIState {
   toggleDesktopSidebar: () => void;
   setMobileDrawerOpen: (open: boolean) => void;
   setSearchQuery: (query: string) => void;
+  setSearchFilter: (patch: Partial<SearchFilterState>) => void;
+  clearSearchFilters: () => void;
   openNoteModal: (noteId: string) => void;
   closeNoteModal: () => void;
   toggleNoteSelection: (noteId: string) => void;
@@ -36,12 +48,20 @@ interface UIState {
   clearSelection: () => void;
   openEditLabelsModal: () => void;
   closeEditLabelsModal: () => void;
+  openShortcutsModal: () => void;
+  closeShortcutsModal: () => void;
   showToast: (toast: Omit<ToastItem, 'id'>) => void;
   dismissToast: () => void;
 }
 
 const THEME_STORAGE_KEY = 'keep-theme-preference';
 const VIEW_STORAGE_KEY = 'keep-view-mode';
+
+const EMPTY_SEARCH_FILTER: SearchFilterState = {
+  type: null,
+  labelId: null,
+  color: null,
+};
 
 /**
  * Ephemeral shell and layout UI state shared across Keep navigation components.
@@ -52,9 +72,11 @@ export const useUIStore = create<UIState>((set, get) => ({
   isDesktopSidebarExpanded: true,
   isMobileDrawerOpen: false,
   searchQuery: '',
+  searchFilter: EMPTY_SEARCH_FILTER,
   activeNoteId: null,
   selectedNoteIds: [],
   isEditLabelsOpen: false,
+  isShortcutsOpen: false,
   toast: null,
 
   setTheme: (theme) => {
@@ -90,6 +112,14 @@ export const useUIStore = create<UIState>((set, get) => ({
 
   setSearchQuery: (searchQuery) => set({ searchQuery }),
 
+  setSearchFilter: (patch) =>
+    set((state) => ({
+      searchFilter: { ...state.searchFilter, ...patch },
+    })),
+
+  clearSearchFilters: () =>
+    set({ searchQuery: '', searchFilter: EMPTY_SEARCH_FILTER }),
+
   openNoteModal: (activeNoteId) => set({ activeNoteId }),
 
   closeNoteModal: () => set({ activeNoteId: null }),
@@ -112,6 +142,10 @@ export const useUIStore = create<UIState>((set, get) => ({
     set({ isEditLabelsOpen: true, isMobileDrawerOpen: false }),
 
   closeEditLabelsModal: () => set({ isEditLabelsOpen: false }),
+
+  openShortcutsModal: () => set({ isShortcutsOpen: true }),
+
+  closeShortcutsModal: () => set({ isShortcutsOpen: false }),
 
   showToast: (toast) =>
     set({
