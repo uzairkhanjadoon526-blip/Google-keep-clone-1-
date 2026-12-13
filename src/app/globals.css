@@ -1,0 +1,89 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  --keep-bg: #ffffff;
+  --keep-surface: #ffffff;
+  --keep-elevated: #ffffff;
+  --keep-hover: rgba(60, 64, 67, 0.08);
+  --keep-nav-active: #feefc3;
+  --keep-search: #f1f3f4;
+  --keep-search-focus: #ffffff;
+  --keep-border: #e0e0e0;
+  --keep-text: #202124;
+  --keep-text-secondary: #5f6368;
+  --keep-text-muted: #80868b;
+  --keep-accent: #fbbc04;
+  --keep-accent-fg: #202124;
+
+  /* 12 Google Keep note card colors (Light) */
+  --note-default: #ffffff;
+  --note-coral: #faafa8;
+  --note-peach: #f39f76;
+  --note-sand: #fff8b8;
+  --note-mint: #e2f6d3;
+  --note-sage: #b4ddd3;
+  --note-fog: #d4e4ed;
+  --note-storm: #aeccdc;
+  --note-dusk: #d3bfdb;
+  --note-blossom: #f6e2dd;
+  --note-clay: #e9e3d4;
+  --note-chalk: #efeff1;
+}
+
+html.dark {
+  --keep-bg: #202124;
+  --keep-surface: #202124;
+  --keep-elevated: #2d2e30;
+  --keep-hover: rgba(232, 234, 237, 0.08);
+  --keep-nav-active: #41331c;
+  --keep-search: #525355;
+  --keep-search-focus: #2d2e30;
+  --keep-border: #5f6368;
+  --keep-text: #e8eaed;
+  --keep-text-secondary: #9aa0a6;
+  --keep-text-muted: #80868b;
+  --keep-accent: #fbbc04;
+  --keep-accent-fg: #202124;
+
+  /* 12 Google Keep note card colors (Dark) */
+  --note-default: #202124;
+  --note-coral: #77172e;
+  --note-peach: #692b17;
+  --note-sand: #7c4a03;
+  --note-mint: #264d3b;
+  --note-sage: #0c625d;
+  --note-fog: #256377;
+  --note-storm: #284255;
+  --note-dusk: #472e5b;
+  --note-blossom: #6c394f;
+  --note-clay: #4b443a;
+  --note-chalk: #232427;
+}
+
+html,
+body {
+  background-color: var(--keep-bg);
+  color: var(--keep-text);
+  -webkit-tap-highlight-color: transparent;
+}
+
+/* Custom subtle scrollbars matching Keep */
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: rgba(128, 134, 139, 0.35);
+  border-radius: 9999px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(128, 134, 139, 0.55);
+}

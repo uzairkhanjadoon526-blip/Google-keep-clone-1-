@@ -1,0 +1,18 @@
+{
+  "name": "Keep Notes",
+  "short_name": "Keep",
+  "description": "Offline-first notes, checklists, reminders, drawings, and voice notes.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#ffffff",
+  "theme_color": "#fbbc04",
+  "orientation": "portrait-primary",
+  "icons": [
+    {
+      "src": "/icons/keep-icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}
