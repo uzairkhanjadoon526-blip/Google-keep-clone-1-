@@ -20,6 +20,19 @@ export interface Note {
   deleted_at: string | null;
 }
 
+export interface ChecklistItem {
+  id: string;
+  note_id: string;
+  user_id: string;
+  text: string;
+  is_checked: boolean;
+  indent_level: 0 | 1;
+  sort_order: number;
+  created_at: string;
+  updated_at: string;
+  deleted_at: string | null;
+}
+
 export type SyncTableName =
   | 'notes'
   | 'checklist_items'

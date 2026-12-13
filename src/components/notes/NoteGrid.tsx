@@ -3,23 +3,28 @@
 import React from 'react';
 import { NoteCard } from '@/components/notes/NoteCard';
 import { useUIStore } from '@/stores/uiStore';
-import type { Note } from '@/types/domain';
+import type { ChecklistItem, Note } from '@/types/domain';
 
 interface NoteGridProps {
   notes: Note[];
+  checklistItemsByNoteId?: Record<string, ChecklistItem[]>;
 }
 
 /**
  * Renders notes in either a responsive CSS masonry grid or a centered single-column list.
  */
-export function NoteGrid({ notes }: NoteGridProps) {
+export function NoteGrid({ notes, checklistItemsByNoteId = {} }: NoteGridProps) {
   const viewMode = useUIStore((s) => s.viewMode);
 
   if (viewMode === 'list') {
     return (
       <div className="mx-auto flex w-full max-w-[600px] flex-col gap-3">
         {notes.map((note) => (
-          <NoteCard key={note.id} note={note} />
+          <NoteCard
+            key={note.id}
+            note={note}
+            checklistItems={checklistItemsByNoteId[note.id]}
+          />
         ))}
       </div>
     );
@@ -29,7 +34,10 @@ export function NoteGrid({ notes }: NoteGridProps) {
     <div className="columns-1 gap-4 sm:columns-2 lg:columns-3 xl:columns-4">
       {notes.map((note) => (
         <div key={note.id} className="mb-4 break-inside-avoid">
-          <NoteCard note={note} />
+          <NoteCard
+            note={note}
+            checklistItems={checklistItemsByNoteId[note.id]}
+          />
         </div>
       ))}
     </div>

@@ -1,10 +1,17 @@
 import Dexie, { type Table } from 'dexie';
-import type { LocalBlobEntry, Note, SyncMetaEntry, SyncOutboxEntry } from '@/types/domain';
+import type {
+  ChecklistItem,
+  LocalBlobEntry,
+  Note,
+  SyncMetaEntry,
+  SyncOutboxEntry,
+} from '@/types/domain';
 
 export const LOCAL_USER_ID = 'local';
 
 class KeepDatabase extends Dexie {
   notes!: Table<Note, string>;
+  checklist_items!: Table<ChecklistItem, string>;
   sync_outbox!: Table<SyncOutboxEntry, number>;
   sync_meta!: Table<SyncMetaEntry, string>;
   local_blobs!: Table<LocalBlobEntry, string>;
@@ -15,6 +22,16 @@ class KeepDatabase extends Dexie {
     this.version(1).stores({
       notes:
         'id, user_id, type, is_pinned, is_archived, is_trashed, sort_order, updated_at, deleted_at',
+      sync_outbox: '++id, table_name, record_id, created_at',
+      sync_meta: 'key',
+      local_blobs: 'id, uploaded',
+    });
+
+    this.version(2).stores({
+      notes:
+        'id, user_id, type, is_pinned, is_archived, is_trashed, sort_order, updated_at, deleted_at',
+      checklist_items:
+        'id, note_id, user_id, is_checked, sort_order, updated_at, deleted_at, [note_id+sort_order]',
       sync_outbox: '++id, table_name, record_id, created_at',
       sync_meta: 'key',
       local_blobs: 'id, uploaded',

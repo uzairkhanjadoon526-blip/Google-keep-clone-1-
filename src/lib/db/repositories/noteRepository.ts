@@ -1,29 +1,13 @@
 import { createId, db, LOCAL_USER_ID, nowIso } from '@/lib/db/dexie';
-import type { Note, SyncOperation, SyncTableName } from '@/types/domain';
+import { enqueueOutbox } from '@/lib/db/outbox';
+import type { Note } from '@/types/domain';
 
-const SORT_ORDER_STEP = 1024;
+export const NOTE_SORT_STEP = 1024;
 
-async function enqueueOutbox(
-  table_name: SyncTableName,
-  record_id: string,
-  operation: SyncOperation,
-  payload: Record<string, unknown>
-): Promise<void> {
-  await db.sync_outbox.add({
-    table_name,
-    record_id,
-    operation,
-    payload,
-    retry_count: 0,
-    last_error: null,
-    created_at: nowIso(),
-  });
-}
-
-async function getTopSortOrder(): Promise<number> {
+export async function getTopNoteSortOrder(): Promise<number> {
   const first = await db.notes.orderBy('sort_order').first();
   if (!first) return 0;
-  return first.sort_order - SORT_ORDER_STEP;
+  return first.sort_order - NOTE_SORT_STEP;
 }
 
 export interface CreateTextNoteInput {
@@ -53,7 +37,7 @@ export async function createTextNote(input: CreateTextNoteInput): Promise<Note> 
     is_archived: false,
     is_trashed: false,
     trashed_at: null,
-    sort_order: await getTopSortOrder(),
+    sort_order: await getTopNoteSortOrder(),
     created_at: timestamp,
     updated_at: timestamp,
     deleted_at: null,
