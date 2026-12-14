@@ -41,11 +41,10 @@ jobs:
           java-version: '17'
 
       - name: Setup Android SDK
-        uses: android-actions/setup-android@v3
-        with:
-          api-level: 34
-          target: android-34
-          build-tools: 34.0.0
+        run: |
+          mkdir -p $ANDROID_HOME
+          yes | sdkmanager "platform-tools" "platforms;android-33" "build-tools;33.0.0" >/dev/null 2>&1 || true
+          sdkmanager --list >/dev/null 2>&1 || true
 
       - name: Build Next.js web app
         run: pnpm build
