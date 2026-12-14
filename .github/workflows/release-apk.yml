@@ -65,7 +65,7 @@ jobs:
 
       - name: Build Android APK (debug)
         working-directory: ./android
-        run: ./gradlew assembleDebug --no-daemon
+        run: ./gradlew assembleDebug --no-daemon --stacktrace
 
       - name: Rename APK
         run: |
