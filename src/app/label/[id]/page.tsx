@@ -1,5 +1,9 @@
 import { LabelWorkspace } from '@/features/notes/LabelWorkspace';
 
+export async function generateStaticParams() {
+  return [{ id: '' }];
+}
+
 export default async function LabelPage({
   params,
 }: {

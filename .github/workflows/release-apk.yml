@@ -1,0 +1,91 @@
+name: Build and Release APK
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Version tag (e.g. v0.1.0)'
+        required: true
+        default: 'v0.1.0'
+
+jobs:
+  build-android:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: 'pnpm'
+
+      - name: Install pnpm
+        run: npm install -g pnpm@12
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Setup Java (JDK 17)
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+
+      - name: Setup Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Build Next.js static export
+        run: pnpm build
+
+      - name: Sync Capacitor Android
+        run: pnpm exec cap sync
+
+      - name: Build Android APK (debug)
+        working-directory: ./android
+        run: ./gradlew assembleDebug
+
+      - name: Rename APK
+        run: |
+          mkdir -p release
+          cp android/app/build/outputs/apk/debug/app-debug.apk release/Rizar-Notes-0.1.0.apk
+
+      - name: Create GitHub Release
+        uses: softprops/action-gh-release@v2
+        if: startsWith(github.ref, 'refs/tags/')
+        with:
+          tag_name: ${{ github.ref_name }}
+          name: Rizar Notes ${{ github.ref_name }}
+          body: |
+            # Rizar Notes ${{ github.ref_name }}
+
+            ## Features
+            - Notes, reminders, labels, archive, trash
+            - Theme toggle (system/light/dark)
+            - Grid/List view mode
+            - Cloud sync with Supabase
+            - Data export/import (JSON backup)
+            - Sign in / Sign out
+            - Works offline with IndexedDB storage
+
+            ## Installation
+            Download the APK below and install on your Android device.
+            You may need to enable "Install from unknown sources" in your settings.
+
+            ## Version 0.1.0
+            Initial release of Rizar Notes.
+          files: release/Rizar-Notes-0.1.0.apk
+          draft: false
+          prerelease: false
+
+      - name: Upload APK as workflow artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: rizar-notes-apk
+          path: release/Rizar-Notes-0.1.0.apk
+          retention-days: 30
