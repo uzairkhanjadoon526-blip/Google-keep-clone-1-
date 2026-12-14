@@ -42,9 +42,11 @@ jobs:
 
       - name: Setup Android SDK
         run: |
-          mkdir -p $ANDROID_HOME
-          yes | sdkmanager "platform-tools" "platforms;android-33" "build-tools;33.0.0" >/dev/null 2>&1 || true
-          sdkmanager --list >/dev/null 2>&1 || true
+          echo "ANDROID_HOME=$HOME/android-sdk" >> $GITHUB_ENV
+          echo "ANDROID_SDK_ROOT=$HOME/android-sdk" >> $GITHUB_ENV
+          mkdir -p $HOME/android-sdk
+          yes | sdkmanager --sdk_root=$HOME/android-sdk "platform-tools" "platforms;android-33" "build-tools;33.0.0"
+          yes | sdkmanager --sdk_root=$HOME/android-sdk --licenses
 
       - name: Build Next.js web app
         run: pnpm build
@@ -57,7 +59,7 @@ jobs:
 
       - name: Build Android APK (debug)
         working-directory: ./android
-        run: ./gradlew assembleDebug
+        run: ./gradlew assembleDebug --no-daemon
 
       - name: Rename APK
         run: |
