@@ -2,13 +2,10 @@
 
 import React from 'react';
 import Link from 'next/link';
-import { Brush, CheckSquare, Image as ImageIcon, Mic, Plus } from 'lucide-react';
+import { CheckSquare, Plus } from 'lucide-react';
 
 const QUICK_ACTIONS = [
   { href: '/?compose=list', label: 'New list', icon: CheckSquare },
-  { href: '/?compose=drawing', label: 'New drawing note', icon: Brush },
-  { href: '/?compose=audio', label: 'New audio note', icon: Mic },
-  { href: '/?compose=image', label: 'New photo note', icon: ImageIcon },
 ] as const;
 
 /**

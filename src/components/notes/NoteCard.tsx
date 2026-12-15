@@ -43,8 +43,8 @@ import {
   detachLabelFromNotes,
 } from '@/lib/db/repositories/labelRepository';
 import { updateNoteAppearance } from '@/lib/db/repositories/noteRepository';
-import { getBlob } from '@/lib/db/repositories/attachmentRepository';
 import { useUIStore } from '@/stores/uiStore';
+import { AttachmentThumbnail } from '@/components/notes/AttachmentThumbnail';
 import { cn } from '@/lib/utils/cn';
 import type { Attachment, ChecklistItem, Label, Note, VoiceRecording } from '@/types/domain';
 
@@ -356,19 +356,10 @@ export function NoteCard({
             <div className="mt-2 flex flex-wrap gap-1.5">
               {attachments.map((attachment) => (
                 <div key={attachment.id} className="relative">
-                  <img
-                    src=""
-                    alt={attachment.file_name}
-                    className="h-12 w-12 rounded object-cover"
-                    loading="lazy"
+                  <AttachmentThumbnail
+                    attachment={attachment}
+                    className="h-12 w-12"
                     style={{ backgroundColor: '#e5e7eb' }}
-                    onError={(e) => {
-                      void getBlob(attachment.local_blob_id).then((blob) => {
-                        if (blob) {
-                          (e.target as HTMLImageElement).src = URL.createObjectURL(blob);
-                        }
-                      });
-                    }}
                   />
                   <span
                     className="absolute bottom-0 left-0 right-0 bg-black/60 text-white text-[10px] px-1 py-0.5 rounded-b-md truncate"

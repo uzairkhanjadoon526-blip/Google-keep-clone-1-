@@ -12,8 +12,6 @@ interface ReminderPickerProps {
   className?: string;
 }
 
-const NOW_MINUS_OFFSET = new Date();
-
 /**
  * Reusable reminder date/time picker. Shows the currently set reminder time
  * with quick options (None, Today, Tomorrow) plus a datetime-local input for
@@ -86,6 +84,9 @@ export function ReminderPicker({
   };
 
   const formatted = reminderAt ? formatReminderTime(reminderAt) : null;
+  // Compute `now` at render time so the `datetime-local` min attribute stays
+  // current across days and sessions instead of going stale at module load.
+  const nowMin = new Date().toISOString().slice(0, 16);
 
   return (
     <div className={cn('flex items-center gap-2', className)}>
@@ -161,9 +162,7 @@ export function ReminderPicker({
               type="datetime-local"
               value={customValue}
               onChange={handleInputChange}
-              min={NOW_MINUS_OFFSET
-                .toISOString()
-                .slice(0, 16)}
+              min={nowMin}
               aria-label="Custom reminder date and time"
               className="w-full rounded-md border border-keep-border bg-transparent px-2 py-1.5 text-xs text-keep-text focus:border-keep-text focus:outline-none"
             />

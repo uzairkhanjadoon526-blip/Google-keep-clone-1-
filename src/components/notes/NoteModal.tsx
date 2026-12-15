@@ -69,6 +69,7 @@ import {
   getAttachmentsByNoteId,
   getBlob,
 } from '@/lib/db/repositories/attachmentRepository';
+import { AttachmentThumbnail } from '@/components/notes/AttachmentThumbnail';
 import {
   createVoiceRecording,
   deleteVoiceRecording,
@@ -611,19 +612,10 @@ export function NoteModal() {
                       onClick={() => void handleOpenImagePreview(attachment.local_blob_id, attachment.file_name)}
                       className="relative group"
                     >
-                      <img
-                        src=""
-                        alt={attachment.file_name}
-                        className="h-8 w-8 rounded object-cover group-hover:opacity-70"
-                        loading="lazy"
+                      <AttachmentThumbnail
+                        attachment={attachment}
+                        className="h-8 w-8 group-hover:opacity-70"
                         style={{ backgroundColor: '#e5e7eb' }}
-                        onError={(e) => {
-                          void getBlob(attachment.local_blob_id).then((blob) => {
-                            if (blob) {
-                              (e.target as HTMLImageElement).src = URL.createObjectURL(blob);
-                            }
-                          });
-                        }}
                       />
                       <div className="absolute bottom-0 left-0 right-0 bg-black/60 text-white text-[10px] px-1 py-0.5 rounded-b-md truncate">
                         {attachment.file_name}

@@ -14,11 +14,9 @@ export function SyncStatus() {
   const [isOnline, setIsOnline] = useState(true);
 
   useEffect(() => {
-    const mounted = true;
-
     const init = async () => {
       const user = await getCurrentUser();
-      if (!mounted || !user) {
+      if (!user) {
         setStatus('offline');
         return;
       }
